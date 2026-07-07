@@ -90,3 +90,44 @@ export interface MessageDto {
   mediaUrl: string | null;
   createdAt: string;
 }
+
+export interface VariantDto {
+  id: string;
+  sku: string;
+  attrs: Record<string, string>;
+  price: string;
+  quantityOnHand: number;
+  quantityReserved: number;
+}
+
+export interface ProductDto {
+  id: string;
+  title: string;
+  description: string | null;
+  photos: string[];
+  variants: VariantDto[];
+}
+
+export interface OrderItemDto {
+  id: string;
+  variantId: string;
+  title: string;
+  attrs: Record<string, string>;
+  unitPrice: string;
+  quantity: number;
+}
+
+export interface OrderDto {
+  id: string;
+  status: string;
+  customerId: string;
+  customerName: string | null;
+  conversationId: string | null;
+  subtotal: string;
+  deliveryFee: string;
+  total: string;
+  reservationExpiresAt: string | null;
+  createdAt: string;
+  items?: OrderItemDto[];
+  events?: { from: string | null; to: string; actor: string; at: string }[];
+}

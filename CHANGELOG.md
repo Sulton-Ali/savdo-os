@@ -5,6 +5,24 @@ and require owner review.
 
 ## Unreleased
 
+### M2 — Inventory & orders (2026-07-07)
+- Stock ledger: `applyStockMovement` is the single write path — append-only
+  `stock_movements` row + materialized variant quantities in the same transaction, with
+  row locking and under/overdraw guards. QA invariant 1 automated.
+- Catalog API: products with variants (sku/attrs/price-in-tiyin), initial stock intake,
+  manual stock receive/adjust, photo upload → MinIO (`minio-init` compose sidecar creates
+  the public-read bucket; production swap is credentials only).
+- ⚠ Orders: draft order from a conversation — snapshot items, server-computed totals,
+  stock reserved with TTL; central `transitionOrder` writes `order_events` audit rows;
+  cancel releases reservations exactly once (QA invariant 4 automated); repeatable
+  BullMQ job auto-cancels expired reservations every 60s.
+- Order creation drops a system note into the chat thread (seller-visible, not sent to
+  the customer).
+- Expo app: bottom tabs (Xabarlar / Katalog / Buyurtmalar); catalog screen with
+  low-stock badges, product+variant creation form, photo upload via image picker;
+  in-chat 🧾 button → order assembly with quantity steppers capped at available stock;
+  orders screen with status chips, detail timeline, cancel.
+
 ### M1 — Walking skeleton: mock-Telegram inbox (2026-07-07)
 - ⚠ Webhook receiver `/webhooks/telegram/:channelExternalId`: secret-token verification,
   raw payload persisted to `webhook_events` before processing, BullMQ enqueue, fast ack.

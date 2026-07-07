@@ -4,6 +4,7 @@ import { Redis } from "ioredis";
 import type { Config } from "./config";
 import type { MessagingChannel } from "./integrations/messaging";
 import { TelegramChannel } from "./integrations/telegram/adapter";
+import { createStorage, type Storage } from "./storage";
 
 export const QUEUE_TELEGRAM_INGEST = "telegram-ingest";
 export const QUEUE_OUTBOUND = "outbound-messages";
@@ -29,6 +30,7 @@ export interface AppCtx {
     outbound: Queue;
   };
   messaging: MessagingChannel;
+  storage: Storage;
 }
 
 export function eventsChannel(merchantId: string): string {
@@ -65,5 +67,6 @@ export function createContext(config: Config): AppCtx {
       outbound: new Queue(QUEUE_OUTBOUND, { connection }),
     },
     messaging: new TelegramChannel(config.TELEGRAM_API_BASE),
+    storage: createStorage(config),
   };
 }

@@ -46,6 +46,16 @@ services:
       timeout: 3s
       retries: 10
 
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "mc alias set local http://minio:9000 savdo savdo_local_minio &&
+             mc mb -p local/savdoos-media &&
+             mc anonymous set download local/savdoos-media"
+
 volumes:
   pgdata:
   redisdata:

@@ -1,20 +1,71 @@
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import { type ConversationDto, loadSession } from "./src/api/client";
+import { CatalogScreen } from "./src/screens/CatalogScreen";
 import { ChatThreadScreen } from "./src/screens/ChatThreadScreen";
 import { ConversationListScreen } from "./src/screens/ConversationListScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
+import { NewOrderScreen } from "./src/screens/NewOrderScreen";
+import { OrdersScreen } from "./src/screens/OrdersScreen";
 import { connectRealtime, disconnectRealtime } from "./src/ws";
 
-export type RootStackParamList = {
+export type InboxStackParamList = {
   Inbox: undefined;
   Chat: { conversationId: string; title: string };
+  NewOrder: { conversationId: string };
 };
 
-const Stack = createNativeStackNavigator<RootStackParamList>();
+const Stack = createNativeStackNavigator<InboxStackParamList>();
+const Tabs = createBottomTabNavigator();
+
+function InboxStack() {
+  return (
+    <Stack.Navigator>
+      <Stack.Screen name="Inbox" options={{ title: "Xabarlar" }}>
+        {({ navigation }) => (
+          <ConversationListScreen
+            onOpen={(c: ConversationDto) =>
+              navigation.navigate("Chat", { conversationId: c.id, title: c.customerName })
+            }
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen
+        name="Chat"
+        options={({ route, navigation }) => ({
+          title: route.params.title,
+          headerRight: () => (
+            <TouchableOpacity
+              onPress={() =>
+                navigation.navigate("NewOrder", { conversationId: route.params.conversationId })
+              }
+            >
+              <Text style={{ fontSize: 22 }}>🧾</Text>
+            </TouchableOpacity>
+          ),
+        })}
+      >
+        {({ route }) => <ChatThreadScreen conversationId={route.params.conversationId} />}
+      </Stack.Screen>
+      <Stack.Screen name="NewOrder" options={{ title: "Yangi buyurtma" }}>
+        {({ route, navigation }) => (
+          <NewOrderScreen
+            conversationId={route.params.conversationId}
+            onDone={() => navigation.goBack()}
+          />
+        )}
+      </Stack.Screen>
+    </Stack.Navigator>
+  );
+}
+
+function TabIcon({ glyph }: { glyph: string }) {
+  return <Text style={{ fontSize: 18 }}>{glyph}</Text>;
+}
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -54,20 +105,27 @@ export default function App() {
   return (
     <NavigationContainer>
       <StatusBar style="dark" />
-      <Stack.Navigator>
-        <Stack.Screen name="Inbox" options={{ title: "SavdoOS — Xabarlar" }}>
-          {({ navigation }) => (
-            <ConversationListScreen
-              onOpen={(c: ConversationDto) =>
-                navigation.navigate("Chat", { conversationId: c.id, title: c.customerName })
-              }
-            />
-          )}
-        </Stack.Screen>
-        <Stack.Screen name="Chat" options={({ route }) => ({ title: route.params.title })}>
-          {({ route }) => <ChatThreadScreen conversationId={route.params.conversationId} />}
-        </Stack.Screen>
-      </Stack.Navigator>
+      <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: "#1a73e8" }}>
+        <Tabs.Screen
+          name="InboxTab"
+          component={InboxStack}
+          options={{
+            headerShown: false,
+            title: "Xabarlar",
+            tabBarIcon: () => <TabIcon glyph="💬" />,
+          }}
+        />
+        <Tabs.Screen
+          name="CatalogTab"
+          component={CatalogScreen}
+          options={{ title: "Katalog", tabBarIcon: () => <TabIcon glyph="📦" /> }}
+        />
+        <Tabs.Screen
+          name="OrdersTab"
+          component={OrdersScreen}
+          options={{ title: "Buyurtmalar", tabBarIcon: () => <TabIcon glyph="🧾" /> }}
+        />
+      </Tabs.Navigator>
     </NavigationContainer>
   );
 }

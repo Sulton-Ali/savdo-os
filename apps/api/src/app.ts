@@ -4,7 +4,9 @@ import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import type { AppCtx } from "./context";
 import { registerAuthRoutes } from "./modules/auth/routes";
+import { registerCatalogRoutes } from "./modules/catalog/routes";
 import { registerInboxRoutes } from "./modules/inbox/routes";
+import { registerOrderRoutes } from "./modules/orders/routes";
 import { registerWebhookRoutes } from "./routes/webhooks";
 import { registerWsGateway } from "./ws/gateway";
 
@@ -38,10 +40,17 @@ export async function buildApp(ctx: AppCtx): Promise<FastifyInstance> {
     }
   });
 
+  // raw buffer parser for photo uploads (POST /products/:id/photos with image/* body)
+  app.addContentTypeParser(/^image\//, { parseAs: "buffer" }, (_req, body, done) => {
+    done(null, body);
+  });
+
   app.get("/health", async () => ({ ok: true, service: "savdoos-api" }));
 
   registerAuthRoutes(app, ctx);
   registerInboxRoutes(app, ctx);
+  registerCatalogRoutes(app, ctx);
+  registerOrderRoutes(app, ctx);
   registerWebhookRoutes(app, ctx);
   registerWsGateway(app, ctx);
 
