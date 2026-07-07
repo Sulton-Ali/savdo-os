@@ -16,7 +16,7 @@ import {
   type OrderStatus,
   sumTiyin,
 } from "@savdo/shared";
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { type AppCtx, publishEvent } from "../../context";
 import { applyStockMovement } from "../catalog/stock";
 import { NotFoundError } from "../inbox/service";
@@ -195,6 +195,144 @@ export async function cancelOrder(
   await publishEvent(ctx, merchantId, {
     type: "order.updated",
     payload: { orderId, status: "cancelled" },
+  });
+}
+
+/**
+ * Marks an order paid and converts reservations to sales — the single money-truth path.
+ * Used by BOTH the manual "to'lovni qabul qildim" button (actor "seller") and, from M3 on,
+ * the payment-webhook consumer (actor "webhook:<provider>"). A draft order passes through
+ * awaiting_payment so every hop stays a legal, audited transition.
+ */
+export async function markOrderPaid(
+  ctx: AppCtx,
+  merchantId: string,
+  orderId: string,
+  actor: OrderActor,
+  payload?: Record<string, unknown>,
+): Promise<void> {
+  const conversationInfo = await ctx.db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, orderId), eq(orders.merchantId, merchantId)))
+      .for("update");
+    if (!order) throw new NotFoundError("order not found");
+
+    let current = order;
+    if (current.status === "draft") {
+      await transitionOrder(tx, current, "awaiting_payment", actor, payload);
+      current = { ...current, status: "awaiting_payment" };
+    }
+    // throws IllegalOrderTransitionError unless awaiting_payment
+    await transitionOrder(tx, current, "paid", actor, payload);
+
+    // reservation → sale (QA invariant: sold only consumes reserved quantities)
+    const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
+    for (const item of items) {
+      await applyStockMovement(tx, {
+        merchantId,
+        variantId: item.variantId,
+        type: "sold",
+        quantity: item.quantity,
+        orderId,
+        actor,
+      });
+    }
+
+    // denormalized customer rollups (DATA-MODEL.md customers.lifetime_value/orders_count)
+    await tx
+      .update(customers)
+      .set({
+        lifetimeValue: sql`${customers.lifetimeValue} + ${order.total}`,
+        ordersCount: sql`${customers.ordersCount} + 1`,
+      })
+      .where(eq(customers.id, order.customerId));
+
+    return { conversationId: order.conversationId };
+  });
+
+  await publishEvent(ctx, merchantId, {
+    type: "order.updated",
+    payload: { orderId, status: "paid" },
+  });
+  if (conversationInfo.conversationId) {
+    await notifyCustomer(
+      ctx,
+      merchantId,
+      conversationInfo.conversationId,
+      "✅ To'lovingiz qabul qilindi. Rahmat!",
+    );
+  }
+}
+
+/** Manual courier-less transitions for MVP mode (dispatch/deliver by the seller). */
+export async function markOrderStatus(
+  ctx: AppCtx,
+  merchantId: string,
+  orderId: string,
+  to: "dispatched" | "delivered",
+  actor: OrderActor,
+): Promise<void> {
+  const conversationInfo = await ctx.db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, orderId), eq(orders.merchantId, merchantId)))
+      .for("update");
+    if (!order) throw new NotFoundError("order not found");
+    await transitionOrder(tx, order, to, actor, { manual: true });
+    return { conversationId: order.conversationId };
+  });
+
+  await publishEvent(ctx, merchantId, { type: "order.updated", payload: { orderId, status: to } });
+  if (conversationInfo.conversationId) {
+    await notifyCustomer(
+      ctx,
+      merchantId,
+      conversationInfo.conversationId,
+      to === "dispatched"
+        ? "📦 Buyurtmangiz jo'natildi!"
+        : "🎉 Buyurtmangiz yetkazildi. Xaridingiz uchun rahmat!",
+    );
+  }
+}
+
+/** Sends a status text to the customer through the regular outbound pipeline. */
+async function notifyCustomer(
+  ctx: AppCtx,
+  merchantId: string,
+  conversationId: string,
+  body: string,
+): Promise<void> {
+  const [message] = await ctx.db
+    .insert(messages)
+    .values({ conversationId, direction: "outbound", kind: "text", body })
+    .returning();
+  if (!message) return;
+  await ctx.db
+    .update(conversations)
+    .set({ lastMessageAt: message.createdAt })
+    .where(eq(conversations.id, conversationId));
+  await ctx.queues.outbound.add(
+    "send",
+    { messageId: message.id },
+    { attempts: 5, backoff: { type: "exponential", delay: 1000 } },
+  );
+  await publishEvent(ctx, merchantId, {
+    type: "message.new",
+    payload: {
+      conversationId,
+      message: {
+        id: message.id,
+        conversationId,
+        direction: message.direction,
+        kind: message.kind,
+        body: message.body,
+        mediaUrl: null,
+        createdAt: message.createdAt.toISOString(),
+      },
+    },
   });
 }
 

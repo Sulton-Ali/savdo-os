@@ -5,6 +5,17 @@ and require owner review.
 
 ## Unreleased
 
+### M2.5 — Manual MVP mode (2026-07-07)
+- ⚠ `markOrderPaid`: the single money-truth path (also used by M3 payment webhooks) —
+  audited transitions through the state machine, reservation→sale conversion, customer
+  lifetime-value/orders-count rollup, "✅ To'lovingiz qabul qilindi" auto-message.
+  Double mark-paid is an illegal transition (tested).
+- Manual `mark-dispatched` / `mark-delivered` transitions with customer notifications —
+  the app is releasable as a manual-mode MVP (seller confirms card-transfer payments and
+  arranges couriers themselves) before any provider contract lands.
+- Expo order detail: status-driven action buttons (To'lovni qabul qildim / Jo'natdim /
+  Yetkazildi) with confirmation dialogs.
+
 ### M2 — Inventory & orders (2026-07-07)
 - Stock ledger: `applyStockMovement` is the single write path — append-only
   `stock_movements` row + materialized variant quantities in the same transaction, with

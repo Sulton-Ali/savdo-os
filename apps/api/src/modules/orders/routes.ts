@@ -4,7 +4,14 @@ import { z } from "zod";
 import type { AppCtx } from "../../context";
 import { StockError } from "../catalog/stock";
 import { NotFoundError } from "../inbox/service";
-import { cancelOrder, createDraftOrder, getOrder, listOrders } from "./service";
+import {
+  cancelOrder,
+  createDraftOrder,
+  getOrder,
+  listOrders,
+  markOrderPaid,
+  markOrderStatus,
+} from "./service";
 
 const createSchema = z.object({
   conversationId: z.string().uuid(),
@@ -78,4 +85,39 @@ export function registerOrderRoutes(app: FastifyInstance, ctx: AppCtx): void {
       return reply.code(409).send({ error: err instanceof Error ? err.message : "conflict" });
     }
   });
+
+  // Manual MVP-mode transitions (no payment/courier integration yet).
+  // mark-paid converts reservations to sales — same money-truth path M3 webhooks use.
+  app.post("/orders/:id/mark-paid", { preHandler: [app.authenticate] }, async (req, reply) => {
+    const params = idParam.safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: "invalid_id" });
+    try {
+      await markOrderPaid(ctx, req.auth.merchantId, params.data.id, "seller", {
+        manual: true,
+        userId: req.auth.userId,
+      });
+      return await getOrder(ctx, req.auth.merchantId, params.data.id);
+    } catch (err) {
+      if (err instanceof NotFoundError) return reply.code(404).send({ error: "not_found" });
+      return reply.code(409).send({ error: err instanceof Error ? err.message : "conflict" });
+    }
+  });
+
+  for (const target of ["dispatched", "delivered"] as const) {
+    app.post(
+      `/orders/:id/mark-${target}`,
+      { preHandler: [app.authenticate] },
+      async (req, reply) => {
+        const params = idParam.safeParse(req.params);
+        if (!params.success) return reply.code(400).send({ error: "invalid_id" });
+        try {
+          await markOrderStatus(ctx, req.auth.merchantId, params.data.id, target, "seller");
+          return await getOrder(ctx, req.auth.merchantId, params.data.id);
+        } catch (err) {
+          if (err instanceof NotFoundError) return reply.code(404).send({ error: "not_found" });
+          return reply.code(409).send({ error: err instanceof Error ? err.message : "conflict" });
+        }
+      },
+    );
+  }
 }

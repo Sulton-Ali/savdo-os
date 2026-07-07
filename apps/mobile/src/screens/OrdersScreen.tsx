@@ -64,6 +64,26 @@ export function OrdersScreen() {
     }
   }
 
+  function action(order: OrderDto, endpoint: string, confirmText: string) {
+    Alert.alert("Tasdiqlash", confirmText, [
+      { text: "Yo'q" },
+      {
+        text: "Ha",
+        onPress: async () => {
+          try {
+            const updated = await api<OrderDto>(`/orders/${order.id}/${endpoint}`, {
+              method: "POST",
+            });
+            setSelected(updated);
+            await refresh();
+          } catch {
+            Alert.alert("Xato", "Amal bajarilmadi");
+          }
+        },
+      },
+    ]);
+  }
+
   async function cancel(order: OrderDto) {
     Alert.alert("Bekor qilish", "Buyurtma bekor qilinadi, band qilingan mahsulotlar qaytadi.", [
       { text: "Yo'q" },
@@ -114,6 +134,34 @@ export function OrdersScreen() {
             <Text style={styles.eventActor}>({e.actor})</Text>
           </Text>
         ))}
+        {(selected.status === "draft" || selected.status === "awaiting_payment") && (
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={() => action(selected, "mark-paid", "To'lov qabul qilindi deb belgilansinmi?")}
+          >
+            <Text style={styles.primaryBtnText}>✅ To'lovni qabul qildim</Text>
+          </TouchableOpacity>
+        )}
+        {selected.status === "paid" && (
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={() =>
+              action(selected, "mark-dispatched", "Buyurtma jo'natildi deb belgilansinmi?")
+            }
+          >
+            <Text style={styles.primaryBtnText}>📦 Jo'natdim</Text>
+          </TouchableOpacity>
+        )}
+        {selected.status === "dispatched" && (
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={() =>
+              action(selected, "mark-delivered", "Buyurtma yetkazildi deb belgilansinmi?")
+            }
+          >
+            <Text style={styles.primaryBtnText}>🎉 Yetkazildi</Text>
+          </TouchableOpacity>
+        )}
         {(selected.status === "draft" || selected.status === "awaiting_payment") && (
           <TouchableOpacity style={styles.cancelBtn} onPress={() => cancel(selected)}>
             <Text style={styles.cancelBtnText}>Buyurtmani bekor qilish</Text>
@@ -194,8 +242,16 @@ const styles = StyleSheet.create({
   timelineTitle: { fontSize: 14, fontWeight: "700", color: "#888", marginTop: 10, marginBottom: 6 },
   event: { fontSize: 13, color: "#555", marginBottom: 4 },
   eventActor: { color: "#999" },
+  primaryBtn: {
+    marginTop: 20,
+    padding: 14,
+    borderRadius: 10,
+    backgroundColor: "#1a73e8",
+    alignItems: "center",
+  },
+  primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 15 },
   cancelBtn: {
-    marginTop: 24,
+    marginTop: 12,
     padding: 14,
     borderRadius: 10,
     borderWidth: 1,

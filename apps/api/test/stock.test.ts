@@ -16,7 +16,12 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { loadConfig } from "../src/config";
 import { type AppCtx, createContext } from "../src/context";
 import { applyStockMovement, StockError } from "../src/modules/catalog/stock";
-import { cancelOrder, createDraftOrder } from "../src/modules/orders/service";
+import {
+  cancelOrder,
+  createDraftOrder,
+  markOrderPaid,
+  markOrderStatus,
+} from "../src/modules/orders/service";
 
 /**
  * QA invariants 1 & 4 (docs/DATA-MODEL.md):
@@ -191,5 +196,51 @@ describe("draft order reservations (invariant 4)", () => {
     v = await readVariant();
     expect(v.quantityOnHand).toBe(before.quantityOnHand);
     await assertLedgerMatchesMaterialized();
+  });
+});
+
+describe("manual paid/dispatched/delivered lifecycle (money path)", () => {
+  test("mark-paid converts reservation to sale and rolls up customer LTV", async () => {
+    const before = await readVariant();
+    const [customerBefore] = await ctx.db
+      .select()
+      .from(customers)
+      .where(eq(customers.id, customerId));
+
+    const order = await createDraftOrder(ctx, {
+      merchantId,
+      userId,
+      conversationId,
+      items: [{ variantId, quantity: 2 }],
+    });
+    orderIds.push(order.id);
+
+    await markOrderPaid(ctx, merchantId, order.id, "seller", { manual: true });
+
+    const v = await readVariant();
+    // on_hand dropped by 2 at reservation; sale consumes the reservation, on_hand unchanged
+    expect(v.quantityOnHand).toBe(before.quantityOnHand - 2);
+    expect(v.quantityReserved).toBe(before.quantityReserved);
+    await assertLedgerMatchesMaterialized();
+
+    const [customerAfter] = await ctx.db
+      .select()
+      .from(customers)
+      .where(eq(customers.id, customerId));
+    expect(customerAfter?.lifetimeValue).toBe((customerBefore?.lifetimeValue ?? 0n) + order.total);
+    expect(customerAfter?.ordersCount).toBe((customerBefore?.ordersCount ?? 0) + 1);
+
+    // double mark-paid must fail (paid → paid illegal), no extra sale
+    await expect(markOrderPaid(ctx, merchantId, order.id, "seller")).rejects.toThrow();
+    await assertLedgerMatchesMaterialized();
+
+    // manual courier-less flow to terminal state
+    await markOrderStatus(ctx, merchantId, order.id, "dispatched", "seller");
+    await markOrderStatus(ctx, merchantId, order.id, "delivered", "seller");
+    const [row] = await ctx.db.select().from(orders).where(eq(orders.id, order.id));
+    expect(row?.status).toBe("delivered");
+
+    // cancel after delivery is illegal
+    await expect(cancelOrder(ctx, merchantId, order.id, "seller", "late")).rejects.toThrow();
   });
 });
