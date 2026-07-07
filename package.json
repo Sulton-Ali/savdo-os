@@ -1,0 +1,25 @@
+{
+  "name": "savdo-os",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "dev": "bun run --filter '@savdo/api' dev",
+    "db:generate": "bun run --filter '@savdo/db' generate",
+    "db:migrate": "bun run --filter '@savdo/db' migrate",
+    "db:seed": "bun run --filter '@savdo/db' seed",
+    "simulate": "bun run --filter '@savdo/simulator' start",
+    "typecheck": "bun run --filter '*' typecheck",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.1.0",
+    "typescript": "^5.8.0"
+  }
+}

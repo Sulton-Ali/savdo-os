@@ -1,0 +1,55 @@
+/** Shared closed enums mirrored by packages/db pg enums — keep the two in sync via tests. */
+
+export const CHANNEL_TYPES = ["telegram_bot", "telegram_business", "instagram"] as const;
+export type ChannelType = (typeof CHANNEL_TYPES)[number];
+
+export const CHANNEL_STATUSES = ["active", "disconnected", "error"] as const;
+export type ChannelStatus = (typeof CHANNEL_STATUSES)[number];
+
+export const MESSAGE_DIRECTIONS = ["inbound", "outbound"] as const;
+export type MessageDirection = (typeof MESSAGE_DIRECTIONS)[number];
+
+export const MESSAGE_KINDS = ["text", "photo", "location", "system"] as const;
+export type MessageKind = (typeof MESSAGE_KINDS)[number];
+
+export const CONVERSATION_STATUSES = ["open", "archived"] as const;
+export type ConversationStatus = (typeof CONVERSATION_STATUSES)[number];
+
+export const STOCK_MOVEMENT_TYPES = [
+  "received",
+  "reserved",
+  "released",
+  "sold",
+  "adjusted",
+] as const;
+export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
+
+export const INVOICE_STATUSES = ["pending", "paid", "expired", "cancelled"] as const;
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export const PAYMENT_STATUSES = ["confirmed", "rejected", "flagged"] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const DELIVERY_STATUSES = [
+  "quote",
+  "created",
+  "performer_found",
+  "pickuped",
+  "delivered",
+  "cancelled",
+  "failed",
+] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+export const WEBHOOK_SOURCES = [
+  "telegram",
+  "payme",
+  "click",
+  "mockpay",
+  "yandex",
+  "instagram",
+] as const;
+export type WebhookSource = (typeof WEBHOOK_SOURCES)[number];
+
+export const MERCHANT_USER_ROLES = ["owner", "operator"] as const;
+export type MerchantUserRole = (typeof MERCHANT_USER_ROLES)[number];
