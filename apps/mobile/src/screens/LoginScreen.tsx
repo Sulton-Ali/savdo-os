@@ -1,0 +1,96 @@
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { defaultBaseUrl, login } from "../api/client";
+
+export function LoginScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
+  const [apiUrl, setApiUrl] = useState(defaultBaseUrl());
+  const [phone, setPhone] = useState("+998901234567");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function handleLogin() {
+    setBusy(true);
+    setError(null);
+    try {
+      await login(apiUrl, phone.trim(), password);
+      onLoggedIn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Xatolik yuz berdi");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <Text style={styles.logo}>SavdoOS</Text>
+      <Text style={styles.subtitle}>Sotuvchi paneli</Text>
+
+      <TextInput
+        style={styles.input}
+        value={phone}
+        onChangeText={setPhone}
+        placeholder="Telefon raqam"
+        keyboardType="phone-pad"
+        autoCapitalize="none"
+      />
+      <TextInput
+        style={styles.input}
+        value={password}
+        onChangeText={setPassword}
+        placeholder="Parol"
+        secureTextEntry
+      />
+      <TextInput
+        style={[styles.input, styles.inputSmall]}
+        value={apiUrl}
+        onChangeText={setApiUrl}
+        placeholder="Server manzili"
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={busy}>
+        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Kirish</Text>}
+      </TouchableOpacity>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#fff" },
+  logo: { fontSize: 34, fontWeight: "800", textAlign: "center", color: "#1a73e8" },
+  subtitle: { fontSize: 15, textAlign: "center", color: "#666", marginBottom: 32 },
+  input: {
+    borderWidth: 1,
+    borderColor: "#ddd",
+    borderRadius: 10,
+    padding: 14,
+    fontSize: 16,
+    marginBottom: 12,
+  },
+  inputSmall: { fontSize: 12, color: "#888" },
+  error: { color: "#c0392b", marginBottom: 12, textAlign: "center" },
+  button: {
+    backgroundColor: "#1a73e8",
+    borderRadius: 10,
+    padding: 15,
+    alignItems: "center",
+  },
+  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+});

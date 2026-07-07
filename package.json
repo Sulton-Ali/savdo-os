@@ -8,7 +8,7 @@
     "tools/*"
   ],
   "scripts": {
-    "dev": "bun run --filter '@savdo/api' dev",
+    "dev": "bun run --filter '@savdo/api' --filter '@savdo/simulator' dev",
     "db:generate": "bun run --filter '@savdo/db' generate",
     "db:migrate": "bun run --filter '@savdo/db' migrate",
     "db:seed": "bun run --filter '@savdo/db' seed",

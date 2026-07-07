@@ -1,0 +1,69 @@
+import { createDb, type Db } from "@savdo/db";
+import { Queue } from "bullmq";
+import { Redis } from "ioredis";
+import type { Config } from "./config";
+import type { MessagingChannel } from "./integrations/messaging";
+import { TelegramChannel } from "./integrations/telegram/adapter";
+
+export const QUEUE_TELEGRAM_INGEST = "telegram-ingest";
+export const QUEUE_OUTBOUND = "outbound-messages";
+
+/** BullMQ connection options derived from REDIS_URL (bullmq manages its own clients). */
+export function redisConnection(url: string) {
+  const u = new URL(url);
+  return {
+    host: u.hostname,
+    port: Number(u.port || 6379),
+    maxRetriesPerRequest: null,
+  };
+}
+
+export interface AppCtx {
+  config: Config;
+  db: Db;
+  closeDb: () => Promise<void>;
+  /** Dedicated publisher connection for realtime events. */
+  pub: Redis;
+  queues: {
+    telegramIngest: Queue;
+    outbound: Queue;
+  };
+  messaging: MessagingChannel;
+}
+
+export function eventsChannel(merchantId: string): string {
+  return `events:${merchantId}`;
+}
+
+export interface RealtimeEvent {
+  type: "message.new" | "conversation.updated" | "order.updated" | "invoice.updated";
+  payload: Record<string, unknown>;
+}
+
+export async function publishEvent(
+  ctx: AppCtx,
+  merchantId: string,
+  event: RealtimeEvent,
+): Promise<void> {
+  await ctx.pub.publish(eventsChannel(merchantId), JSON.stringify(event));
+}
+
+export function createContext(config: Config): AppCtx {
+  const { db, sql } = createDb(config.DATABASE_URL);
+  const pub = new Redis(config.REDIS_URL);
+  const connection = redisConnection(config.REDIS_URL);
+
+  return {
+    config,
+    db,
+    closeDb: async () => {
+      await sql.end();
+    },
+    pub,
+    queues: {
+      telegramIngest: new Queue(QUEUE_TELEGRAM_INGEST, { connection }),
+      outbound: new Queue(QUEUE_OUTBOUND, { connection }),
+    },
+    messaging: new TelegramChannel(config.TELEGRAM_API_BASE),
+  };
+}

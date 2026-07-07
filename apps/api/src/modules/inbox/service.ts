@@ -1,0 +1,316 @@
+import {
+  channels,
+  conversations,
+  customerAddresses,
+  customers,
+  messages,
+  webhookEvents,
+} from "@savdo/db";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { type AppCtx, publishEvent, QUEUE_OUTBOUND } from "../../context";
+import { type TgMessage, tgUpdateSchema } from "../../integrations/telegram/types";
+
+/**
+ * Processes one persisted telegram webhook event (called by the BullMQ worker).
+ * Idempotent: replaying the same update is a logged no-op thanks to the
+ * (conversation_id, external_message_id) unique index.
+ */
+export async function processTelegramWebhookEvent(
+  ctx: AppCtx,
+  webhookEventId: string,
+): Promise<void> {
+  const [event] = await ctx.db
+    .select()
+    .from(webhookEvents)
+    .where(eq(webhookEvents.id, webhookEventId));
+  if (!event) throw new Error(`webhook_event ${webhookEventId} not found`);
+  if (event.processedAt) return; // replay of an already-processed event
+
+  try {
+    const update = tgUpdateSchema.parse(event.payload);
+    const tgMessage = update.message ?? update.business_message;
+    if (tgMessage) {
+      const channelExternalId = event.headers?.["x-savdo-channel"] ?? "mock-bot-001";
+      await ingestMessage(ctx, channelExternalId, tgMessage);
+    }
+    await ctx.db
+      .update(webhookEvents)
+      .set({ processedAt: new Date(), error: null })
+      .where(eq(webhookEvents.id, webhookEventId));
+  } catch (err) {
+    await ctx.db
+      .update(webhookEvents)
+      .set({ error: err instanceof Error ? err.message : String(err) })
+      .where(eq(webhookEvents.id, webhookEventId));
+    throw err;
+  }
+}
+
+async function ingestMessage(ctx: AppCtx, channelExternalId: string, tg: TgMessage): Promise<void> {
+  const [channel] = await ctx.db
+    .select()
+    .from(channels)
+    .where(eq(channels.externalId, channelExternalId));
+  if (!channel) throw new Error(`no channel with external_id ${channelExternalId}`);
+
+  const threadId = String(tg.chat.id);
+  const senderName =
+    [tg.from?.first_name, tg.from?.last_name].filter(Boolean).join(" ") ||
+    tg.from?.username ||
+    `Telegram ${threadId}`;
+
+  const result = await ctx.db.transaction(async (tx) => {
+    // find-or-create conversation for this thread
+    let [conversation] = await tx
+      .select()
+      .from(conversations)
+      .where(
+        and(eq(conversations.channelId, channel.id), eq(conversations.externalThreadId, threadId)),
+      );
+
+    let customerId = conversation?.customerId ?? null;
+    if (!customerId) {
+      // auto-create customer profile on first message (ROADMAP Phase 1)
+      const [customer] = await tx
+        .insert(customers)
+        .values({ merchantId: channel.merchantId, displayName: senderName })
+        .returning();
+      if (!customer) throw new Error("customer insert failed");
+      customerId = customer.id;
+    }
+
+    if (!conversation) {
+      [conversation] = await tx
+        .insert(conversations)
+        .values({
+          merchantId: channel.merchantId,
+          channelId: channel.id,
+          customerId,
+          externalThreadId: threadId,
+        })
+        .returning();
+    } else if (!conversation.customerId) {
+      await tx
+        .update(conversations)
+        .set({ customerId })
+        .where(eq(conversations.id, conversation.id));
+    }
+    if (!conversation) throw new Error("conversation upsert failed");
+
+    // customer shared their own phone via contact button
+    if (tg.contact && (!tg.contact.user_id || tg.contact.user_id === tg.from?.id)) {
+      // check-first instead of relying on the unique index: a violation would abort the tx
+      const [phoneOwner] = await tx
+        .select({ id: customers.id })
+        .from(customers)
+        .where(
+          and(
+            eq(customers.merchantId, channel.merchantId),
+            eq(customers.phone, tg.contact.phone_number),
+          ),
+        );
+      if (!phoneOwner) {
+        await tx
+          .update(customers)
+          .set({ phone: tg.contact.phone_number })
+          .where(and(eq(customers.id, customerId), sql`${customers.phone} is null`));
+      }
+      // else: phone already belongs to another customer — manual merge UI (Phase 5)
+    }
+
+    // location pin → stored as an address on the customer profile
+    if (tg.location) {
+      await tx.insert(customerAddresses).values({
+        customerId,
+        label: "Telegram lokatsiya",
+        lat: tg.location.latitude,
+        lng: tg.location.longitude,
+        lastUsedAt: new Date(),
+      });
+    }
+
+    const kind = tg.photo ? "photo" : tg.location ? "location" : "text";
+    const body =
+      tg.text ??
+      tg.caption ??
+      (tg.location ? `${tg.location.latitude},${tg.location.longitude}` : null) ??
+      (tg.contact ? `📱 ${tg.contact.phone_number}` : null);
+    const largestPhoto = tg.photo?.at(-1);
+
+    const inserted = await tx
+      .insert(messages)
+      .values({
+        conversationId: conversation.id,
+        direction: "inbound",
+        kind,
+        body,
+        mediaUrl: largestPhoto?.file_id ?? null,
+        externalMessageId: String(tg.message_id),
+        createdAt: new Date(tg.date * 1000),
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    const message = inserted[0];
+    if (!message) return null; // duplicate delivery — logged no-op
+
+    await tx
+      .update(conversations)
+      .set({
+        lastMessageAt: message.createdAt,
+        unreadCount: sql`${conversations.unreadCount} + 1`,
+        status: "open",
+      })
+      .where(eq(conversations.id, conversation.id));
+
+    return { conversation, message };
+  });
+
+  if (result) {
+    await publishEvent(ctx, channel.merchantId, {
+      type: "message.new",
+      payload: {
+        conversationId: result.conversation.id,
+        message: serializeMessage(result.message),
+      },
+    });
+  }
+}
+
+/** Seller reply: persist as outbound, enqueue provider send, fan out realtime event. */
+export async function sendSellerReply(
+  ctx: AppCtx,
+  args: { merchantId: string; userId: string; conversationId: string; body: string },
+): Promise<Record<string, unknown>> {
+  const [conversation] = await ctx.db
+    .select()
+    .from(conversations)
+    .where(
+      and(eq(conversations.id, args.conversationId), eq(conversations.merchantId, args.merchantId)),
+    );
+  if (!conversation) throw new NotFoundError("conversation not found");
+
+  const [message] = await ctx.db
+    .insert(messages)
+    .values({
+      conversationId: conversation.id,
+      direction: "outbound",
+      kind: "text",
+      body: args.body,
+      sentBy: args.userId,
+    })
+    .returning();
+  if (!message) throw new Error("message insert failed");
+
+  await ctx.db
+    .update(conversations)
+    .set({ lastMessageAt: message.createdAt })
+    .where(eq(conversations.id, conversation.id));
+
+  await ctx.queues.outbound.add(
+    "send",
+    { messageId: message.id },
+    { attempts: 5, backoff: { type: "exponential", delay: 1000 } },
+  );
+
+  const dto = serializeMessage(message);
+  await publishEvent(ctx, args.merchantId, {
+    type: "message.new",
+    payload: { conversationId: conversation.id, message: dto },
+  });
+  return dto;
+}
+
+/** Outbound worker body: deliver a persisted outbound message through the channel adapter. */
+export async function deliverOutboundMessage(ctx: AppCtx, messageId: string): Promise<void> {
+  const [row] = await ctx.db
+    .select({ message: messages, conversation: conversations, channel: channels })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .innerJoin(channels, eq(conversations.channelId, channels.id))
+    .where(eq(messages.id, messageId));
+  if (!row) throw new Error(`message ${messageId} not found`);
+  if (row.message.externalMessageId) return; // already delivered (retry replay)
+
+  const { externalMessageId } = await ctx.messaging.sendText(
+    // credentials are encrypted at rest once real tokens exist; mock channels have none
+    { id: row.channel.id, token: row.channel.credentialsEncrypted ?? "mock-token" },
+    row.conversation.externalThreadId,
+    row.message.body ?? "",
+  );
+  await ctx.db.update(messages).set({ externalMessageId }).where(eq(messages.id, messageId));
+}
+
+export async function listConversations(ctx: AppCtx, merchantId: string) {
+  const rows = await ctx.db
+    .select({
+      conversation: conversations,
+      customerName: customers.displayName,
+      customerPhone: customers.phone,
+      lastMessageBody: sql<string | null>`(
+        select m.body from messages m
+        where m.conversation_id = ${conversations.id}
+        order by m.created_at desc limit 1
+      )`,
+    })
+    .from(conversations)
+    .leftJoin(customers, eq(conversations.customerId, customers.id))
+    .where(eq(conversations.merchantId, merchantId))
+    .orderBy(desc(conversations.lastMessageAt));
+
+  return rows.map((r) => ({
+    id: r.conversation.id,
+    customerId: r.conversation.customerId,
+    customerName: r.customerName ?? "Noma'lum mijoz",
+    customerPhone: r.customerPhone,
+    status: r.conversation.status,
+    unreadCount: r.conversation.unreadCount,
+    lastMessageAt: r.conversation.lastMessageAt?.toISOString() ?? null,
+    lastMessageBody: r.lastMessageBody,
+  }));
+}
+
+export async function listMessages(ctx: AppCtx, merchantId: string, conversationId: string) {
+  const [conversation] = await ctx.db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.merchantId, merchantId)));
+  if (!conversation) throw new NotFoundError("conversation not found");
+
+  const rows = await ctx.db
+    .select()
+    .from(messages)
+    .where(eq(messages.conversationId, conversationId))
+    .orderBy(messages.createdAt);
+  return rows.map(serializeMessage);
+}
+
+export async function markConversationRead(
+  ctx: AppCtx,
+  merchantId: string,
+  conversationId: string,
+): Promise<void> {
+  await ctx.db
+    .update(conversations)
+    .set({ unreadCount: 0 })
+    .where(and(eq(conversations.id, conversationId), eq(conversations.merchantId, merchantId)));
+}
+
+function serializeMessage(m: typeof messages.$inferSelect): Record<string, unknown> {
+  return {
+    id: m.id,
+    conversationId: m.conversationId,
+    direction: m.direction,
+    kind: m.kind,
+    body: m.body,
+    mediaUrl: m.mediaUrl,
+    createdAt: m.createdAt.toISOString(),
+  };
+}
+
+export class NotFoundError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NotFoundError";
+  }
+}

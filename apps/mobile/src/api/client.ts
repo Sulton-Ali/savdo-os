@@ -1,0 +1,92 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
+
+/**
+ * API client. Base URL: manual override (login screen) > LAN host derived from the
+ * Expo dev server (phone and dev machine share Wi-Fi) > localhost.
+ */
+
+const API_PORT = 3100;
+
+export function defaultBaseUrl(): string {
+  const hostUri: string | undefined = Constants.expoConfig?.hostUri;
+  const host = hostUri?.split(":")[0];
+  return host ? `http://${host}:${API_PORT}` : `http://localhost:${API_PORT}`;
+}
+
+let baseUrl = defaultBaseUrl();
+let token: string | null = null;
+
+export async function loadSession(): Promise<boolean> {
+  const [storedUrl, storedToken] = await Promise.all([
+    AsyncStorage.getItem("apiUrl"),
+    AsyncStorage.getItem("token"),
+  ]);
+  if (storedUrl) baseUrl = storedUrl;
+  token = storedToken;
+  return token !== null;
+}
+
+export function getBaseUrl(): string {
+  return baseUrl;
+}
+
+export function getToken(): string | null {
+  return token;
+}
+
+export async function login(apiUrl: string, phone: string, password: string): Promise<void> {
+  baseUrl = apiUrl.replace(/\/$/, "");
+  const res = await fetch(`${baseUrl}/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ phone, password }),
+  });
+  if (!res.ok)
+    throw new Error(res.status === 401 ? "Telefon yoki parol noto'g'ri" : "Server xatosi");
+  const data = (await res.json()) as { token: string };
+  token = data.token;
+  await AsyncStorage.multiSet([
+    ["apiUrl", baseUrl],
+    ["token", token],
+  ]);
+}
+
+export async function logout(): Promise<void> {
+  token = null;
+  await AsyncStorage.removeItem("token");
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${baseUrl}${path}`, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!res.ok) throw new Error(`API ${res.status}: ${path}`);
+  return (await res.json()) as T;
+}
+
+export interface ConversationDto {
+  id: string;
+  customerId: string | null;
+  customerName: string;
+  customerPhone: string | null;
+  status: string;
+  unreadCount: number;
+  lastMessageAt: string | null;
+  lastMessageBody: string | null;
+}
+
+export interface MessageDto {
+  id: string;
+  conversationId: string;
+  direction: "inbound" | "outbound";
+  kind: string;
+  body: string | null;
+  mediaUrl: string | null;
+  createdAt: string;
+}

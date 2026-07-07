@@ -5,6 +5,27 @@ and require owner review.
 
 ## Unreleased
 
+### M1 — Walking skeleton: mock-Telegram inbox (2026-07-07)
+- ⚠ Webhook receiver `/webhooks/telegram/:channelExternalId`: secret-token verification,
+  raw payload persisted to `webhook_events` before processing, BullMQ enqueue, fast ack.
+  Invalid signature → stored for audit + 401, never processed.
+- Ingest worker: handles both `message` and `business_message` shapes (ADR-003);
+  auto-creates customer + conversation on first message; contact share captures phone
+  (merge-conflict-safe); location pin becomes a customer address; photo captions kept.
+  Idempotent on `(conversation_id, external_message_id)` — provider retries are no-ops
+  (integration-tested against the docker stack).
+- Outbound pipeline: seller replies persist first, deliver through the `MessagingChannel`
+  adapter with retry/backoff and a global rate limiter; `TelegramChannel` points at the
+  local telegram-mock stub (swap to real Bot API = env change + token).
+- ⚠ Auth: `POST /auth/login` (phone + password, argon2 verify, JWT 30d).
+- Realtime: WS gateway `/ws?token=` with Redis pub/sub fan-out per merchant.
+- Expo app v0 (SDK 57): login, inbox list, chat thread with live updates; expo-sqlite
+  local-first cache (opens offline); server URL auto-derived from the Expo dev host.
+  Remote push deferred (needs owner's Expo account) — WS + in-app badges instead.
+- tools/simulator: telegram-mock Bot API stub (:3010) + interactive fake-customer CLI
+  (`bun run simulate`), supports business mode, contact share, location, scripted sends.
+- **API port is :3100** (3000 was taken by another local project).
+
 ### M0 — Foundations (2026-07-07)
 - Monorepo scaffold: Bun workspaces (`apps/*`, `packages/*`, `tools/*`), TypeScript strict,
   Biome, `tsconfig.base.json`.
