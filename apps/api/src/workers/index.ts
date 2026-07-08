@@ -6,6 +6,7 @@ import {
   QUEUE_TELEGRAM_INGEST,
   redisConnection,
 } from "../context";
+import { pollActiveDeliveries } from "../modules/delivery/service";
 import { deliverOutboundMessage, processTelegramWebhookEvent } from "../modules/inbox/service";
 import { releaseExpiredReservations } from "../modules/orders/service";
 import { processPaymentWebhookEvent } from "../modules/payments/service";
@@ -47,12 +48,15 @@ export function startWorkers(ctx: AppCtx): Worker[] {
   );
 
   // reservation-expiry sweep every 60s (ROADMAP Phase 2: auto-release unpaid holds)
+  // + delivery claim polling every 8s (INTEGRATIONS.md §3: poll the claims journal)
   const housekeepingQueue = new Queue(QUEUE_HOUSEKEEPING, { connection });
   void housekeepingQueue.upsertJobScheduler("reservation-expiry", { every: 60_000 });
+  void housekeepingQueue.upsertJobScheduler("delivery-poll", { every: 8_000 });
   const housekeeping = new Worker(
     QUEUE_HOUSEKEEPING,
-    async () => {
-      await releaseExpiredReservations(ctx);
+    async (job) => {
+      if (job.name === "delivery-poll") await pollActiveDeliveries(ctx);
+      else await releaseExpiredReservations(ctx);
     },
     { connection },
   );

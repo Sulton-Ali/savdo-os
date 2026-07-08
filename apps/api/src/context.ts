@@ -2,8 +2,10 @@ import { createDb, type Db } from "@savdo/db";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import type { Config } from "./config";
+import type { CourierProvider } from "./integrations/couriers";
 import type { MessagingChannel } from "./integrations/messaging";
 import { MockPayProvider } from "./integrations/mockpay/adapter";
+import { MockYandexProvider } from "./integrations/mockyandex/adapter";
 import type { PaymentProvider } from "./integrations/payments";
 import { TelegramChannel } from "./integrations/telegram/adapter";
 import { createStorage, type Storage } from "./storage";
@@ -39,6 +41,8 @@ export interface AppCtx {
   payments: PaymentProvider;
   /** concrete mock instance — only the mock-checkout routes may touch this */
   mockpay: MockPayProvider;
+  /** active courier adapter (mockyandex locally; yandex in production) */
+  courier: CourierProvider;
 }
 
 export function eventsChannel(merchantId: string): string {
@@ -80,5 +84,6 @@ export function createContext(config: Config): AppCtx {
     storage: createStorage(config),
     payments: mockpay,
     mockpay,
+    courier: new MockYandexProvider(config.PUBLIC_API_URL),
   };
 }

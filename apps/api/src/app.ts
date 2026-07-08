@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import type { AppCtx } from "./context";
 import { registerAuthRoutes } from "./modules/auth/routes";
 import { registerCatalogRoutes } from "./modules/catalog/routes";
+import { registerDeliveryRoutes } from "./modules/delivery/routes";
 import { registerInboxRoutes } from "./modules/inbox/routes";
 import { registerOrderRoutes } from "./modules/orders/routes";
 import { registerPaymentRoutes } from "./modules/payments/routes";
@@ -34,13 +35,22 @@ export async function buildApp(ctx: AppCtx): Promise<FastifyInstance> {
   await app.register(jwt, { secret: ctx.config.JWT_SECRET });
   await app.register(websocket);
 
-  app.decorate("authenticate", async (req: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const claims = await req.jwtVerify<AuthClaims>();
-      req.auth = { merchantId: claims.merchantId, userId: claims.userId };
-    } catch {
-      await reply.code(401).send({ error: "unauthorized" });
-    }
+  // Throwing (not replying) is the only reliable way to halt the hook chain here:
+  // reply.sent stays false until the stream ends, so a send()-based guard can race the
+  // route handler into running unauthenticated. jwtVerify errors carry statusCode 401,
+  // which the error handler below maps to a clean body.
+  app.decorate("authenticate", async (req: FastifyRequest, _reply: FastifyReply) => {
+    const claims = await req.jwtVerify<AuthClaims>();
+    req.auth = { merchantId: claims.merchantId, userId: claims.userId };
+  });
+
+  app.setErrorHandler((rawErr, req, reply) => {
+    const err = rawErr as { statusCode?: number; message?: string };
+    const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
+    if (status >= 500) req.log.error(rawErr);
+    return reply
+      .code(status)
+      .send({ error: status === 401 ? "unauthorized" : (err.message ?? "internal_error") });
   });
 
   // raw buffer parser for photo uploads (POST /products/:id/photos with image/* body)
@@ -55,6 +65,7 @@ export async function buildApp(ctx: AppCtx): Promise<FastifyInstance> {
   registerCatalogRoutes(app, ctx);
   registerOrderRoutes(app, ctx);
   registerPaymentRoutes(app, ctx);
+  registerDeliveryRoutes(app, ctx);
   registerWebhookRoutes(app, ctx);
   registerWsGateway(app, ctx);
 

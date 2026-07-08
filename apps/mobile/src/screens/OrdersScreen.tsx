@@ -9,7 +9,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { api, type InvoiceDto, type OrderDto } from "../api/client";
+import {
+  api,
+  type DeliveryDto,
+  type DeliveryQuoteDto,
+  type InvoiceDto,
+  type OrderDto,
+} from "../api/client";
 import { formatTiyin } from "../money";
 import { subscribe } from "../ws";
 
@@ -42,6 +48,7 @@ export function OrdersScreen() {
   const [view, setView] = useState<"orders" | "invoices">("orders");
   const [refreshing, setRefreshing] = useState(false);
   const [selected, setSelected] = useState<OrderDto | null>(null);
+  const [delivery, setDelivery] = useState<DeliveryDto | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -62,9 +69,55 @@ export function OrdersScreen() {
   async function openDetail(id: string) {
     try {
       setSelected(await api<OrderDto>(`/orders/${id}`));
+      const d = await api<DeliveryDto>(`/orders/${id}/delivery`);
+      setDelivery(d.status ? d : null);
     } catch {
       Alert.alert("Xato", "Buyurtma yuklanmadi");
     }
+  }
+
+  const DELIVERY_ERRORS: Record<string, string> = {
+    warehouse_geo_missing: "Sozlamalarda ombor manzili (lat/lng) kiritilmagan",
+    customer_location_missing: "Mijozdan lokatsiya so'rang (chatda 📍 yuborsin)",
+    order_not_paid: "Faqat to'langan buyurtma jo'natiladi",
+    dispatch_already_active: "Kuryer allaqachon chaqirilgan",
+  };
+
+  async function callCourier(order: OrderDto) {
+    try {
+      const quote = await api<DeliveryQuoteDto>(`/orders/${order.id}/delivery/quote`, {
+        method: "POST",
+      });
+      Alert.alert(
+        "Kuryer narxi",
+        `Yetkazish: ${formatTiyin(quote.fee)}\nTaxminiy vaqt: ~${quote.etaMinutes} daqiqa`,
+        [
+          { text: "Bekor" },
+          {
+            text: "Kuryer chaqirish",
+            onPress: async () => {
+              try {
+                await api(`/orders/${order.id}/dispatch`, { method: "POST" });
+                await openDetail(order.id);
+                await refresh();
+              } catch (e) {
+                Alert.alert("Xato", errText(e));
+              }
+            },
+          },
+        ],
+      );
+    } catch (e) {
+      Alert.alert("Kuryer chaqirib bo'lmadi", errText(e));
+    }
+  }
+
+  function errText(e: unknown): string {
+    const msg = e instanceof Error ? e.message : String(e);
+    for (const [key, label] of Object.entries(DELIVERY_ERRORS)) {
+      if (msg.includes(key)) return label;
+    }
+    return "Amal bajarilmadi";
   }
 
   function action(order: OrderDto, endpoint: string, confirmText: string) {
@@ -153,14 +206,35 @@ export function OrdersScreen() {
             <Text style={styles.secondaryBtnText}>✅ To'lovni qo'lda qabul qildim</Text>
           </TouchableOpacity>
         )}
+        {delivery && (
+          <>
+            <Text style={styles.timelineTitle}>Yetkazish</Text>
+            <Text style={styles.event}>
+              Holat: {delivery.status}
+              {delivery.courierFee ? ` · ${formatTiyin(delivery.courierFee)}` : ""}
+            </Text>
+            {delivery.courierName && (
+              <Text style={styles.event}>
+                Kuryer: {delivery.courierName} ({delivery.courierPhone})
+              </Text>
+            )}
+            {delivery.trackingUrl && <Text style={styles.event}>🔗 {delivery.trackingUrl}</Text>}
+          </>
+        )}
+        {selected.status === "paid" &&
+          (!delivery || delivery.status === "failed" || delivery.status === "cancelled") && (
+            <TouchableOpacity style={styles.primaryBtn} onPress={() => callCourier(selected)}>
+              <Text style={styles.primaryBtnText}>🚚 Kuryer chaqirish</Text>
+            </TouchableOpacity>
+          )}
         {selected.status === "paid" && (
           <TouchableOpacity
-            style={styles.primaryBtn}
+            style={styles.secondaryBtn}
             onPress={() =>
-              action(selected, "mark-dispatched", "Buyurtma jo'natildi deb belgilansinmi?")
+              action(selected, "mark-dispatched", "Buyurtma jo'natildi deb belgilansinmi (qo'lda)?")
             }
           >
-            <Text style={styles.primaryBtnText}>📦 Jo'natdim</Text>
+            <Text style={styles.secondaryBtnText}>📦 O'zim jo'natdim</Text>
           </TouchableOpacity>
         )}
         {selected.status === "dispatched" && (

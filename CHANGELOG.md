@@ -5,6 +5,30 @@ and require owner review.
 
 ## Unreleased
 
+### M4 — Logistics: mock Yandex Delivery (2026-07-08)
+- `CourierProvider` adapter (check-price / create / accept / info / cancel — mirrors the
+  Yandex claims API) + `MockYandexProvider`: haversine-based fee (15 000 UZS + 4 000/km,
+  tiyin), claim lifecycle advances per poll tick, failure simulation
+  (`no_courier`, `cancel_midway`).
+- Dispatch flow: quote from warehouse geo → customer's located address; order becomes
+  `dispatched` only when a courier is found, so a no-courier failure leaves it `paid`
+  and retryable; delivered claims complete the order via the audited transition path.
+  Tracking link + courier name/phone auto-sent to the customer chat; failures drop a
+  warning note into the thread.
+- Delivery poller (BullMQ repeatable, 8s) — matches the production plan of polling the
+  Yandex claims journal.
+- Merchant settings API + Sozlamalar screen (warehouse address/geo, logout);
+  mock tracking page `/mock-track/:claimId`.
+- Expo order detail: courier quote card (fee + ETA confirm), delivery status/courier
+  info, manual "O'zim jo'natdim" fallback.
+- **QA invariant 5 automated** (`test/tenant-scoping.test.ts`): second-merchant probe —
+  list endpoints empty, direct-id access 404s, unauthenticated 401s.
+- ⚠ **Security fix (auth)**: the JWT preHandler previously *sent* a 401 and could not
+  reliably halt Fastify's hook chain (`reply.sent` stays false until the stream ends),
+  so route handlers could execute after the 401. It now throws, which deterministically
+  stops the lifecycle; a global error handler maps it to a clean 401 body.
+- Owner demo script: `docs/demos/phase0-4.md`.
+
 ### M3 — Payment engine, mock provider (2026-07-08) ⚠ money path — owner review required
 - `PaymentProvider` adapter interface (ADR-004) + `MockPayProvider`: HMAC-SHA256-signed
   webhooks over a canonical payload string, local hosted-checkout page at

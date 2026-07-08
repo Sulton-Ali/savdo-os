@@ -11,6 +11,7 @@ import { ConversationListScreen } from "./src/screens/ConversationListScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { NewOrderScreen } from "./src/screens/NewOrderScreen";
 import { OrdersScreen } from "./src/screens/OrdersScreen";
+import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { connectRealtime, disconnectRealtime } from "./src/ws";
 
 export type InboxStackParamList = {
@@ -125,6 +126,19 @@ export default function App() {
           component={OrdersScreen}
           options={{ title: "Buyurtmalar", tabBarIcon: () => <TabIcon glyph="🧾" /> }}
         />
+        <Tabs.Screen
+          name="SettingsTab"
+          options={{ title: "Sozlamalar", tabBarIcon: () => <TabIcon glyph="⚙️" /> }}
+        >
+          {() => (
+            <SettingsScreen
+              onLogout={() => {
+                disconnectRealtime();
+                setAuthed(false);
+              }}
+            />
+          )}
+        </Tabs.Screen>
       </Tabs.Navigator>
     </NavigationContainer>
   );

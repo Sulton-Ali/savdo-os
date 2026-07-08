@@ -66,7 +66,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
   });
-  if (!res.ok) throw new Error(`API ${res.status}: ${path}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`API ${res.status}: ${path} ${body}`);
+  }
   return (await res.json()) as T;
 }
 
@@ -144,4 +147,24 @@ export interface InvoiceDto {
   paidAt: string | null;
   createdAt: string;
   providerStatus?: string;
+}
+
+export interface DeliveryDto {
+  id: string;
+  orderId: string;
+  provider: string;
+  claimId: string | null;
+  status: string | null;
+  courierFee: string | null;
+  courierName: string | null;
+  courierPhone: string | null;
+  trackingUrl: string | null;
+  updatedAt?: string;
+}
+
+export interface DeliveryQuoteDto {
+  orderId: string;
+  provider: string;
+  fee: string;
+  etaMinutes: number;
 }
