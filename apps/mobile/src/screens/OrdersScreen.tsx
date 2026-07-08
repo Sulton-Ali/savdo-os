@@ -117,7 +117,8 @@ export function OrdersScreen() {
     for (const [key, label] of Object.entries(DELIVERY_ERRORS)) {
       if (msg.includes(key)) return label;
     }
-    return "Amal bajarilmadi";
+    // surface the technical detail — a swallowed status code cost us a debugging session
+    return `Amal bajarilmadi\n(${msg})`;
   }
 
   function action(order: OrderDto, endpoint: string, confirmText: string) {
@@ -130,8 +131,8 @@ export function OrdersScreen() {
             await api(`/orders/${order.id}/${endpoint}`, { method: "POST" });
             setSelected(await api<OrderDto>(`/orders/${order.id}`));
             await refresh();
-          } catch {
-            Alert.alert("Xato", "Amal bajarilmadi");
+          } catch (e) {
+            Alert.alert("Xato", errText(e));
           }
         },
       },
@@ -149,8 +150,8 @@ export function OrdersScreen() {
             await api(`/orders/${order.id}/cancel`, { method: "POST" });
             setSelected(null);
             await refresh();
-          } catch {
-            Alert.alert("Xato", "Bekor qilib bo'lmadi");
+          } catch (e) {
+            Alert.alert("Xato", errText(e));
           }
         },
       },

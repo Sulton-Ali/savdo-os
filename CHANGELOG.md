@@ -5,6 +5,15 @@ and require owner review.
 
 ## Unreleased
 
+### Mobile — surface real API errors in order actions (2026-07-08)
+- Order action buttons (invoice / mark-paid / dispatch / cancel) showed a bare
+  "Amal bajarilmadi" on any failure, hiding the HTTP status and body; alerts now
+  append the technical detail. Found during live-Telegram testing when a failed
+  invoice tap was undiagnosable.
+- Known issue: tapping 💳 on an order that already has a pending invoice silently
+  reuses it — no feedback, and the chat link is not re-sent. Needs a "havola
+  allaqachon yuborilgan" state or an explicit resend.
+
 ### Tooling — simulator interactive mode fix (2026-07-08)
 - `bun run simulate` interactive mode silently dropped typed messages: `bun run --filter`
   does not forward stdin to the workspace script. Root script now uses
