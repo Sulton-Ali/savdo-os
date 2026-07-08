@@ -61,7 +61,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${baseUrl}${path}`, {
     ...init,
     headers: {
-      "content-type": "application/json",
+      // only claim JSON when a body is present — Fastify 400s empty JSON bodies
+      ...(init?.body != null ? { "content-type": "application/json" } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },

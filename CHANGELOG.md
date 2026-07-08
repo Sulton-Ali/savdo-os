@@ -5,6 +5,14 @@ and require owner review.
 
 ## Unreleased
 
+### Mobile — bodyless POSTs were rejected by the API (2026-07-08)
+- Root cause of the "Amal bajarilmadi" failures during live-Telegram testing: the API
+  client always sent `content-type: application/json`, and Fastify 400s a JSON request
+  with an empty body. EVERY bodyless POST in the app was broken: send-payment-link,
+  mark-paid, mark-dispatched, mark-delivered, cancel, courier quote/dispatch, invoice
+  recheck, and conversation mark-as-read (silently — unread badges never cleared).
+  The client now sets the JSON header only when a body is present.
+
 ### Mobile — surface real API errors in order actions (2026-07-08)
 - Order action buttons (invoice / mark-paid / dispatch / cancel) showed a bare
   "Amal bajarilmadi" on any failure, hiding the HTTP status and body; alerts now
