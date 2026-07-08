@@ -12,7 +12,7 @@
     "db:generate": "bun run --filter '@savdo/db' generate",
     "db:migrate": "bun run --filter '@savdo/db' migrate",
     "db:seed": "bun run --filter '@savdo/db' seed",
-    "simulate": "bun run --filter '@savdo/simulator' start",
+    "simulate": "bun run --cwd tools/simulator start",
     "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",

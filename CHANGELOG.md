@@ -5,6 +5,12 @@ and require owner review.
 
 ## Unreleased
 
+### Tooling — simulator interactive mode fix (2026-07-08)
+- `bun run simulate` interactive mode silently dropped typed messages: `bun run --filter`
+  does not forward stdin to the workspace script. Root script now uses
+  `bun run --cwd tools/simulator start` (stdin + `--` flag pass-through verified).
+  One-shot flags (`--send`, `--location`, `--contact`) were unaffected.
+
 ### M3.1 — Payment engine hardening, protected-path review fixes (2026-07-08) ⚠ money path
 Fixes from the owner's adversarial review of M3 (`ba25307`):
 - ⚠ **Atomic webhook consumer.** The payment insert (txn-id idempotency claim), payment
