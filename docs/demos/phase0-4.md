@@ -59,7 +59,7 @@ bun run simulate                       # interactive chat as "Aziza"
 
 - **Buyurtmalar** → open the draft order → **💳 To'lov havolasini yuborish**.
 - The customer (simulator) receives a checkout link. Open it in your browser →
-  **To'lash** → within ~2s the phone shows the order as *To'landi*, the customer gets
+  **To'lash** → within ~2s the phone shows the order as _To'landi_, the customer gets
   "✅ To'lovingiz qabul qilindi", stock converts from reserved to sold.
 - Try the "[test] Noto'g'ri summa" button on a fresh invoice instead: payment gets
   **flagged**, the order stays unpaid (reconciliation catches tampered/partial amounts).
@@ -70,20 +70,20 @@ bun run simulate                       # interactive chat as "Aziza"
 
 - Ensure the customer sent a location pin (step 2) and Sozlamalar has warehouse geo
   (seeded).
-- On a *To'landi* order → **🚚 Kuryer chaqirish** → fee quote (distance-based) →
+- On a _To'landi_ order → **🚚 Kuryer chaqirish** → fee quote (distance-based) →
   confirm.
 - Watch the delivery advance every ~8s: courier found (customer gets the tracking
   link — open it, the page self-refreshes) → picked up → **Yetkazildi**, with the
   thank-you message in the customer chat. Every hop is in the order's Tarix timeline.
 - Failure drill: dispatch with `{"simulate":"no_courier"}` via curl, or just note that a
-  failed claim returns the order to a retryable *To'landi* state with a warning note in
+  failed claim returns the order to a retryable _To'landi_ state with a warning note in
   the chat thread. **📦 O'zim jo'natdim** is the manual fallback.
 
 ## What is real vs. mock
 
-| Real (production code paths) | Mock (swapped at go-live) |
-|---|---|
-| Webhook audit, idempotency, signatures | telegram-mock stub instead of api.telegram.org |
+| Real (production code paths)              | Mock (swapped at go-live)                          |
+| ----------------------------------------- | -------------------------------------------------- |
+| Webhook audit, idempotency, signatures    | telegram-mock stub instead of api.telegram.org     |
 | Stock ledger, state machine, audit events | MockPay checkout instead of Payme/Click/aggregator |
-| Money in bigint tiyin end to end | MockYandex claims instead of Yandex Delivery B2B |
-| WS realtime, SQLite offline cache | Remote push (needs Expo account) |
+| Money in bigint tiyin end to end          | MockYandex claims instead of Yandex Delivery B2B   |
+| WS realtime, SQLite offline cache         | Remote push (needs Expo account)                   |
