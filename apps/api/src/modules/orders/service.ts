@@ -1,6 +1,7 @@
 import {
   conversations,
   customers,
+  invoices,
   messages,
   orderEvents,
   orderItems,
@@ -189,6 +190,12 @@ export async function cancelOrder(
       }
     }
 
+    // pending invoices die with the order — a later payment webhook gets flagged
+    await tx
+      .update(invoices)
+      .set({ status: "cancelled" })
+      .where(and(eq(invoices.orderId, orderId), eq(invoices.status, "pending")));
+
     await transitionOrder(tx, order, "cancelled", actor, { reason });
   });
 
@@ -257,7 +264,7 @@ export async function markOrderPaid(
     payload: { orderId, status: "paid" },
   });
   if (conversationInfo.conversationId) {
-    await notifyCustomer(
+    await sendCustomerText(
       ctx,
       merchantId,
       conversationInfo.conversationId,
@@ -287,7 +294,7 @@ export async function markOrderStatus(
 
   await publishEvent(ctx, merchantId, { type: "order.updated", payload: { orderId, status: to } });
   if (conversationInfo.conversationId) {
-    await notifyCustomer(
+    await sendCustomerText(
       ctx,
       merchantId,
       conversationInfo.conversationId,
@@ -298,8 +305,8 @@ export async function markOrderStatus(
   }
 }
 
-/** Sends a status text to the customer through the regular outbound pipeline. */
-async function notifyCustomer(
+/** Sends a text to the customer through the regular outbound pipeline (used by orders/payments/delivery). */
+export async function sendCustomerText(
   ctx: AppCtx,
   merchantId: string,
   conversationId: string,

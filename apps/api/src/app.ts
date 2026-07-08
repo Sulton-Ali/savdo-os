@@ -1,4 +1,5 @@
 import cors from "@fastify/cors";
+import formbody from "@fastify/formbody";
 import jwt from "@fastify/jwt";
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
@@ -7,6 +8,7 @@ import { registerAuthRoutes } from "./modules/auth/routes";
 import { registerCatalogRoutes } from "./modules/catalog/routes";
 import { registerInboxRoutes } from "./modules/inbox/routes";
 import { registerOrderRoutes } from "./modules/orders/routes";
+import { registerPaymentRoutes } from "./modules/payments/routes";
 import { registerWebhookRoutes } from "./routes/webhooks";
 import { registerWsGateway } from "./ws/gateway";
 
@@ -28,6 +30,7 @@ export async function buildApp(ctx: AppCtx): Promise<FastifyInstance> {
   const app = Fastify({ logger: { level: "info" } });
 
   await app.register(cors, { origin: true });
+  await app.register(formbody); // mock-checkout form posts
   await app.register(jwt, { secret: ctx.config.JWT_SECRET });
   await app.register(websocket);
 
@@ -51,6 +54,7 @@ export async function buildApp(ctx: AppCtx): Promise<FastifyInstance> {
   registerInboxRoutes(app, ctx);
   registerCatalogRoutes(app, ctx);
   registerOrderRoutes(app, ctx);
+  registerPaymentRoutes(app, ctx);
   registerWebhookRoutes(app, ctx);
   registerWsGateway(app, ctx);
 

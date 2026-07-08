@@ -131,3 +131,17 @@ export interface OrderDto {
   items?: OrderItemDto[];
   events?: { from: string | null; to: string; actor: string; at: string }[];
 }
+
+export interface InvoiceDto {
+  id: string;
+  orderId: string;
+  provider: string;
+  providerInvoiceId: string;
+  amount: string;
+  url: string;
+  status: string;
+  expiresAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  providerStatus?: string;
+}

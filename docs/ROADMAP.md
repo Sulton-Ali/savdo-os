@@ -28,6 +28,7 @@
 **Goal:** A repository where AI agents can work productively and safely.
 
 ### Engineering deliverables
+
 - [ ] Monorepo scaffold (Bun workspaces): `apps/api`, `apps/mobile`, `packages/db`,
       `packages/shared` (see [ARCHITECTURE.md](./ARCHITECTURE.md)).
 - [ ] `CLAUDE.md` / agent instruction files: coding standards, commit conventions,
@@ -41,12 +42,14 @@
 - [ ] Secrets management convention (`.env` schema validated with a config parser at boot).
 
 ### Agent-ops deliverables
+
 - [ ] Orchestrator prompt/charter written and versioned in-repo (`agents/` directory).
 - [ ] Subagent role definitions (Architect, Lead Engineer, Implementers, QA, Reviewer).
 - [ ] Task tracking convention (GitHub Issues + labels per phase; every agent task maps to an issue).
 - [ ] ADR process live: first ADRs recorded in [DECISIONS.md](./DECISIONS.md).
 
 ### Business track (parallel, owner-driven)
+
 - [ ] Register/confirm legal entity status needed for merchant agreements (YaTT/MChJ).
 - [ ] **Start Payme Business / Click merchant application** (or shortlist an aggregator:
       Paymo, Atmos, Octo, Payze — see [INTEGRATIONS.md](./INTEGRATIONS.md)). Lead time: 1–4 weeks.
@@ -63,6 +66,7 @@ open a PR, and pass the pipeline without human code edits.
 from the app reach the customer.
 
 ### Scope
+
 - [ ] Telegram integration service: webhook receiver (Fastify route, <50ms ack, work queued
       to Redis), outbound send via Bot API.
 - [ ] **Channel decision implemented** (see ADR-003 in DECISIONS.md): Telegram **Business
@@ -78,6 +82,7 @@ from the app reach the customer.
 - [ ] Realtime channel: WebSocket (or SSE) from API to app for new-message events.
 
 ### Explicitly out of scope
+
 Media-rich messages beyond photos, message editing, multi-agent seats, WhatsApp.
 
 **Exit criteria (demo):** Real Telegram user messages the shop → notification on the seller's
@@ -90,13 +95,14 @@ phone within seconds → seller replies from SavdoOS → customer receives it.
 **Goal:** The seller manages stock in the app and turns a chat into a draft order.
 
 ### Scope
+
 - [ ] Product catalog: products, variants (size/color), photos (object storage — S3-compatible,
       e.g. Cloudflare R2), price in UZS, quantity on hand.
 - [ ] Stock ledger: every quantity change is an append-only `stock_movements` row
       (received / reserved / released / sold / adjusted) — no naked quantity updates.
 - [ ] Order lifecycle: `draft → awaiting_payment → paid → dispatched → delivered / cancelled`.
 - [ ] **Draft order from chat:** in a conversation, seller taps "New order", picks SKUs;
-      items become *reserved* with a TTL (auto-release if unpaid after N hours).
+      items become _reserved_ with a TTL (auto-release if unpaid after N hours).
 - [ ] Customer profile enrichment: delivery address capture (text + Telegram location pin →
       lat/long), lifetime order value rollup.
 - [ ] Inventory UI in Expo app: product list, quick add with photo, variant editor,
@@ -114,6 +120,7 @@ payment; stock converts from reserved to sold. **This phase gates on the merchan
 from the business track — if it slips, Phase 4 work starts in parallel.**
 
 ### Scope
+
 - [ ] Payment provider adapter interface (`PaymentProvider`): create invoice, verify webhook,
       query status — so Payme/Click/aggregator are swappable implementations.
 - [ ] First provider implementation (whichever contract lands first; aggregator preferred —
@@ -128,7 +135,7 @@ from the business track — if it slips, Phase 4 work starts in parallel.**
 - [ ] Edge cases specified and tested: partial payment (reject), double webhook, payment
       after reservation expiry, refund flow (manual v1).
 
-**Quality gate:** Payment module requires an Architect-agent design doc *before*
+**Quality gate:** Payment module requires an Architect-agent design doc _before_
 implementation and a dedicated adversarial review pass (see AI-AGENT-SDLC §quality-gates).
 
 **Exit criteria (demo):** Real (test-mode or 1,000-UZS live) payment completes the loop:
@@ -141,6 +148,7 @@ link in chat → customer pays → app notification → order marked paid → st
 **Goal:** One tap after payment dispatches a courier and the customer gets a tracking link.
 
 ### Scope
+
 - [ ] Yandex Delivery (claims API) client: price estimate ("check-price"), create claim,
       accept, track, cancel.
 - [ ] Dispatch flow: on `paid`, app shows a dispatch card — courier fee quote from Yandex
@@ -167,6 +175,7 @@ or one real delivery in Tashkent) → tracking URL lands in the customer's chat.
 > slips, this phase swaps with Phase 6.
 
 ### Scope
+
 - [ ] Instagram Messaging (Meta Graph API) integration: webhook subscription, send API,
       24-hour messaging-window rules honored (with HUMAN_AGENT tag where applicable).
 - [ ] Channel abstraction hardening: `conversations.channel = telegram | instagram`;
@@ -186,6 +195,7 @@ thread; an order started in IG DM completes payment + delivery like Phase 3–4.
 is ready to onboard the next five.
 
 ### Scope
+
 - [ ] **Pilot onboarding:** hand-hold one real Tashkent seller; instrument everything.
 - [ ] Observability: structured logs, error tracking (Sentry), webhook delivery dashboards,
       dead-letter queue with replay for failed webhook jobs.
@@ -218,22 +228,22 @@ manual work.
 
 ## Timeline summary
 
-| Phase | Focus | Weeks (est.) | Hard external dependency |
-|---|---|---|---|
-| 0 | Foundations & agent ops | 1–2 | — |
-| 1 | Telegram walking skeleton | 2–5 | Public HTTPS endpoint |
-| 2 | Inventory & orders | 5–8 | — |
-| 3 | Payments | 8–11 | **Payme/Click/aggregator contract** |
-| 4 | Yandex Delivery | 11–14 | **Yandex corporate account** |
-| 5 | Instagram unified inbox | 14–18 | **Meta App Review** |
-| 6 | Pilot & hardening | 18–24 | Pilot merchant commitment |
+| Phase | Focus                     | Weeks (est.) | Hard external dependency            |
+| ----- | ------------------------- | ------------ | ----------------------------------- |
+| 0     | Foundations & agent ops   | 1–2          | —                                   |
+| 1     | Telegram walking skeleton | 2–5          | Public HTTPS endpoint               |
+| 2     | Inventory & orders        | 5–8          | —                                   |
+| 3     | Payments                  | 8–11         | **Payme/Click/aggregator contract** |
+| 4     | Yandex Delivery           | 11–14        | **Yandex corporate account**        |
+| 5     | Instagram unified inbox   | 14–18        | **Meta App Review**                 |
+| 6     | Pilot & hardening         | 18–24        | Pilot merchant commitment           |
 
 **Risk register (top 5)**
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Payment contract delays | Blocks Phase 3 | Apply in Phase 0; aggregator as fallback; build against provider sandbox + mock |
-| Meta App Review rejection | Blocks Instagram | Telegram-only product is still viable; re-apply with demo video; keep IG in Phase 5 not MVP |
-| Telegram Business API limits (connected-bot quirks) | Inbox fidelity | Prototype in Phase 1 week 1; fallback = dedicated shop bot |
-| Agent-generated code quality drift | Rework, bugs in money paths | Quality gates in AI-AGENT-SDLC; owner reviews all money-path PRs |
-| Solo-owner review bottleneck | Schedule slip | Orchestrator batches decisions; small PRs; weekly cadence rituals |
+| Risk                                                | Impact                      | Mitigation                                                                                  |
+| --------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------- |
+| Payment contract delays                             | Blocks Phase 3              | Apply in Phase 0; aggregator as fallback; build against provider sandbox + mock             |
+| Meta App Review rejection                           | Blocks Instagram            | Telegram-only product is still viable; re-apply with demo video; keep IG in Phase 5 not MVP |
+| Telegram Business API limits (connected-bot quirks) | Inbox fidelity              | Prototype in Phase 1 week 1; fallback = dedicated shop bot                                  |
+| Agent-generated code quality drift                  | Rework, bugs in money paths | Quality gates in AI-AGENT-SDLC; owner reviews all money-path PRs                            |
+| Solo-owner review bottleneck                        | Schedule slip               | Orchestrator batches decisions; small PRs; weekly cadence rituals                           |

@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { api, type OrderDto } from "../api/client";
+import { api, type InvoiceDto, type OrderDto } from "../api/client";
 import { formatTiyin } from "../money";
 import { subscribe } from "../ws";
 
@@ -38,12 +38,15 @@ const chip = StyleSheet.create({
 
 export function OrdersScreen() {
   const [orders, setOrders] = useState<OrderDto[]>([]);
+  const [invoicesList, setInvoicesList] = useState<InvoiceDto[]>([]);
+  const [view, setView] = useState<"orders" | "invoices">("orders");
   const [refreshing, setRefreshing] = useState(false);
   const [selected, setSelected] = useState<OrderDto | null>(null);
 
   const refresh = useCallback(async () => {
     try {
       setOrders(await api<OrderDto[]>("/orders"));
+      setInvoicesList(await api<InvoiceDto[]>("/invoices"));
     } catch {
       // offline
     }
@@ -71,10 +74,8 @@ export function OrdersScreen() {
         text: "Ha",
         onPress: async () => {
           try {
-            const updated = await api<OrderDto>(`/orders/${order.id}/${endpoint}`, {
-              method: "POST",
-            });
-            setSelected(updated);
+            await api(`/orders/${order.id}/${endpoint}`, { method: "POST" });
+            setSelected(await api<OrderDto>(`/orders/${order.id}`));
             await refresh();
           } catch {
             Alert.alert("Xato", "Amal bajarilmadi");
@@ -137,9 +138,19 @@ export function OrdersScreen() {
         {(selected.status === "draft" || selected.status === "awaiting_payment") && (
           <TouchableOpacity
             style={styles.primaryBtn}
+            onPress={() =>
+              action(selected, "invoice", "Mijozga to'lov havolasi chatda yuborilsinmi?")
+            }
+          >
+            <Text style={styles.primaryBtnText}>💳 To'lov havolasini yuborish</Text>
+          </TouchableOpacity>
+        )}
+        {(selected.status === "draft" || selected.status === "awaiting_payment") && (
+          <TouchableOpacity
+            style={styles.secondaryBtn}
             onPress={() => action(selected, "mark-paid", "To'lov qabul qilindi deb belgilansinmi?")}
           >
-            <Text style={styles.primaryBtnText}>✅ To'lovni qabul qildim</Text>
+            <Text style={styles.secondaryBtnText}>✅ To'lovni qo'lda qabul qildim</Text>
           </TouchableOpacity>
         )}
         {selected.status === "paid" && (
@@ -171,37 +182,113 @@ export function OrdersScreen() {
     );
   }
 
-  return (
-    <FlatList
-      style={styles.list}
-      data={orders}
-      keyExtractor={(o) => o.id}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={async () => {
-            setRefreshing(true);
-            await refresh();
-            setRefreshing(false);
-          }}
-        />
-      }
-      ListEmptyComponent={
-        <Text style={styles.empty}>Buyurtmalar yo'q — chatdan buyurtma yarating</Text>
-      }
-      renderItem={({ item }) => (
-        <TouchableOpacity style={styles.row} onPress={() => openDetail(item.id)}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.rowName}>{item.customerName ?? "Mijoz"}</Text>
-            <Text style={styles.rowDate}>{new Date(item.createdAt).toLocaleString("uz-UZ")}</Text>
-          </View>
-          <View style={{ alignItems: "flex-end", gap: 4 }}>
-            <Text style={styles.rowTotal}>{formatTiyin(item.total)}</Text>
-            <StatusChip status={item.status} />
-          </View>
+  const INVOICE_COLORS: Record<string, string> = {
+    pending: "#ef6c00",
+    paid: "#2e7d32",
+    expired: "#757575",
+    cancelled: "#c62828",
+  };
+
+  async function recheck(invoice: InvoiceDto) {
+    try {
+      const result = await api<InvoiceDto>(`/invoices/${invoice.id}/recheck`, { method: "POST" });
+      Alert.alert(
+        "Provider holati",
+        `SavdoOS: ${result.status}\nProvider: ${result.providerStatus ?? "?"}`,
+      );
+      await refresh();
+    } catch {
+      Alert.alert("Xato", "Tekshirib bo'lmadi");
+    }
+  }
+
+  const segments = (
+    <View style={styles.segments}>
+      {(["orders", "invoices"] as const).map((s) => (
+        <TouchableOpacity
+          key={s}
+          style={[styles.segment, view === s && styles.segmentActive]}
+          onPress={() => setView(s)}
+        >
+          <Text style={[styles.segmentText, view === s && styles.segmentTextActive]}>
+            {s === "orders" ? "Buyurtmalar" : "Invoyslar"}
+          </Text>
         </TouchableOpacity>
-      )}
-    />
+      ))}
+    </View>
+  );
+
+  if (view === "invoices") {
+    return (
+      <View style={styles.list}>
+        {segments}
+        <FlatList
+          data={invoicesList}
+          keyExtractor={(i) => i.id}
+          ListEmptyComponent={<Text style={styles.empty}>Invoyslar yo'q</Text>}
+          renderItem={({ item }) => (
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowName}>{formatTiyin(item.amount)}</Text>
+                <Text style={styles.rowDate}>
+                  {new Date(item.createdAt).toLocaleString("uz-UZ")} · {item.provider}
+                </Text>
+              </View>
+              <View style={{ alignItems: "flex-end", gap: 6 }}>
+                <Text
+                  style={{
+                    color: INVOICE_COLORS[item.status] ?? "#555",
+                    fontWeight: "700",
+                    fontSize: 13,
+                  }}
+                >
+                  {item.status}
+                </Text>
+                <TouchableOpacity onPress={() => recheck(item)}>
+                  <Text style={{ color: "#1a73e8", fontSize: 13 }}>Tekshirish ↻</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.list}>
+      {segments}
+      <FlatList
+        style={styles.list}
+        data={orders}
+        keyExtractor={(o) => o.id}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await refresh();
+              setRefreshing(false);
+            }}
+          />
+        }
+        ListEmptyComponent={
+          <Text style={styles.empty}>Buyurtmalar yo'q — chatdan buyurtma yarating</Text>
+        }
+        renderItem={({ item }) => (
+          <TouchableOpacity style={styles.row} onPress={() => openDetail(item.id)}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowName}>{item.customerName ?? "Mijoz"}</Text>
+              <Text style={styles.rowDate}>{new Date(item.createdAt).toLocaleString("uz-UZ")}</Text>
+            </View>
+            <View style={{ alignItems: "flex-end", gap: 4 }}>
+              <Text style={styles.rowTotal}>{formatTiyin(item.total)}</Text>
+              <StatusChip status={item.status} />
+            </View>
+          </TouchableOpacity>
+        )}
+      />
+    </View>
   );
 }
 
@@ -250,6 +337,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  secondaryBtn: {
+    marginTop: 12,
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#1a73e8",
+    alignItems: "center",
+  },
+  secondaryBtnText: { color: "#1a73e8", fontWeight: "600", fontSize: 15 },
+  segments: {
+    flexDirection: "row",
+    margin: 10,
+    backgroundColor: "#eef1f5",
+    borderRadius: 10,
+    padding: 3,
+  },
+  segment: { flex: 1, padding: 8, borderRadius: 8, alignItems: "center" },
+  segmentActive: { backgroundColor: "#fff", elevation: 1 },
+  segmentText: { fontSize: 14, color: "#777", fontWeight: "600" },
+  segmentTextActive: { color: "#1a73e8" },
   cancelBtn: {
     marginTop: 12,
     padding: 14,

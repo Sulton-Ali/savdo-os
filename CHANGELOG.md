@@ -5,6 +5,29 @@ and require owner review.
 
 ## Unreleased
 
+### M3 — Payment engine, mock provider (2026-07-08) ⚠ money path — owner review required
+- `PaymentProvider` adapter interface (ADR-004) + `MockPayProvider`: HMAC-SHA256-signed
+  webhooks over a canonical payload string, local hosted-checkout page at
+  `/mock-checkout/:invoiceId` whose Pay button fires a signed webhook back through the
+  real HTTP pipeline. Swapping in Payme/Click/aggregator = new adapter, same domain code.
+- ⚠ Invoice creation from an order: `amount == orders.total` enforced at creation
+  (invariant 3), invoice expiry aligned with the stock-reservation TTL, payment-link
+  message auto-sent to the customer chat, order → `awaiting_payment` (audited).
+  Idempotent per order (pending invoice is reused).
+- ⚠ Webhook processing (`/webhooks/mockpay` → BullMQ → consumer): raw event persisted
+  before anything, signature verified at edge AND in the worker, `provider_txn_id`
+  dedupe via unique index (invariant 2 — replay is a logged no-op), tiyin-exact amount
+  check (partial payment → payment row `flagged`, order untouched), payment after
+  cancellation/expiry → `flagged`. On success: invoice `paid`, order paid via the shared
+  `markOrderPaid` path (reserved→sold, LTV rollup, customer notification).
+- Cancelling an order now also cancels its pending invoices in the same transaction.
+- Reconciliation: `GET /invoices` + `POST /invoices/:id/recheck` (queries provider
+  status); Expo Buyurtmalar/Invoyslar segmented view with per-invoice re-check.
+- Expo order detail: "💳 To'lov havolasini yuborish" (send payment link) alongside the
+  manual mark-paid fallback.
+- Adversarial tests: happy path, double webhook, partial amount, late payment after
+  cancel, forged signature (5 cases, all against the real docker stack).
+
 ### M2.5 — Manual MVP mode (2026-07-07)
 - ⚠ `markOrderPaid`: the single money-truth path (also used by M3 payment webhooks) —
   audited transitions through the state machine, reservation→sale conversion, customer

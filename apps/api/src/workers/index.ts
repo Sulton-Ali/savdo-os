@@ -1,7 +1,14 @@
 import { Queue, Worker } from "bullmq";
-import { type AppCtx, QUEUE_OUTBOUND, QUEUE_TELEGRAM_INGEST, redisConnection } from "../context";
+import {
+  type AppCtx,
+  QUEUE_OUTBOUND,
+  QUEUE_PAYMENTS,
+  QUEUE_TELEGRAM_INGEST,
+  redisConnection,
+} from "../context";
 import { deliverOutboundMessage, processTelegramWebhookEvent } from "../modules/inbox/service";
 import { releaseExpiredReservations } from "../modules/orders/service";
+import { processPaymentWebhookEvent } from "../modules/payments/service";
 
 const QUEUE_HOUSEKEEPING = "housekeeping";
 
@@ -31,6 +38,14 @@ export function startWorkers(ctx: AppCtx): Worker[] {
     },
   );
 
+  const paymentWebhooks = new Worker<{ webhookEventId: string }>(
+    QUEUE_PAYMENTS,
+    async (job) => {
+      await processPaymentWebhookEvent(ctx, job.data.webhookEventId);
+    },
+    { connection, concurrency: 2 },
+  );
+
   // reservation-expiry sweep every 60s (ROADMAP Phase 2: auto-release unpaid holds)
   const housekeepingQueue = new Queue(QUEUE_HOUSEKEEPING, { connection });
   void housekeepingQueue.upsertJobScheduler("reservation-expiry", { every: 60_000 });
@@ -42,7 +57,7 @@ export function startWorkers(ctx: AppCtx): Worker[] {
     { connection },
   );
 
-  const workers = [ingest, outbound, housekeeping];
+  const workers = [ingest, outbound, paymentWebhooks, housekeeping];
   for (const w of workers) {
     w.on("failed", (job, err) => {
       console.error(`[worker:${w.name}] job ${job?.id} failed:`, err.message);
