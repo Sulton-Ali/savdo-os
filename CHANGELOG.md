@@ -5,6 +5,41 @@ and require owner review.
 
 ## Unreleased
 
+### M3.1 — Payment engine hardening, protected-path review fixes (2026-07-08) ⚠ money path
+Fixes from the owner's adversarial review of M3 (`ba25307`):
+- ⚠ **Atomic webhook consumer.** The payment insert (txn-id idempotency claim), payment
+  status downgrades, invoice update, and order transition now commit in ONE transaction
+  under `FOR UPDATE` locks on the order then the invoice (same lock order as
+  `cancelOrder`/`markOrderPaid`). Previously a crash between the payment insert and
+  `markOrderPaid` made the retry see a "duplicate" and drop a real payment silently;
+  two distinct txn ids racing on one invoice could also both end up `confirmed`.
+  Now the race loser is `flagged` for refund/reconciliation. `markOrderPaidInTx`
+  extracted from `markOrderPaid` so both the manual button and the webhook consumer
+  share the audited paid path.
+- ⚠ **Manual mark-paid cancels the open payment link.** Pending invoices are cancelled
+  in the same transaction when an order is marked paid (any path); a later webhook for
+  that link is flagged, and the reconciliation view no longer shows stale pending links.
+- ⚠ **One open invoice per order enforced in the DB.** Partial unique index
+  `invoices_order_pending_uq (order_id) WHERE status='pending'` (migration
+  `0001_graceful_exiles`, self-healing for existing duplicates); concurrent
+  `createInvoiceForOrder` calls now both return the winner's invoice. Pending-invoice
+  lookup also carries the `merchant_id` predicate (rule 6 belt-and-braces).
+- ⚠ **MockPay gated out of production.** New `NODE_ENV` config; in `production` the
+  `/webhooks/mockpay` + `/mock-checkout/*` endpoints 404 and `POST /orders/:id/invoice`
+  returns 503 `payment_provider_not_configured` — the mock checkout is unauthenticated
+  by design and must never be reachable publicly. Manual MVP mode is unaffected.
+- Regression tests (31 total now): double-payment race → exactly one `confirmed` +
+  one `flagged`, stock sold once; webhook after manual mark-paid → flagged, invoice
+  cancelled; concurrent invoice creation → single pending invoice.
+
+**Known issues (release-prep, not fixed here — scope discipline):**
+- Dev-default secrets (`JWT_SECRET`, `MOCKPAY_SIGNING_SECRET`, `TELEGRAM_WEBHOOK_SECRET`)
+  must become required-with-no-default before any production deploy.
+- `payments.provider_txn_id` is unique globally, not per provider — revisit when a second
+  real provider (Payme/Click) lands, together with config-driven provider selection.
+- Pre-existing lint warnings in `inbox/service.ts`, `routes/webhooks.ts`,
+  `tenant-scoping.test.ts`, `LoginScreen.tsx` (unused imports/vars).
+
 ### M4 — Logistics: mock Yandex Delivery (2026-07-08)
 - `CourierProvider` adapter (check-price / create / accept / info / cancel — mirrors the
   Yandex claims API) + `MockYandexProvider`: haversine-based fee (15 000 UZS + 4 000/km,

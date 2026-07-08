@@ -22,7 +22,7 @@ import { type AppCtx, publishEvent } from "../../context";
 import { applyStockMovement } from "../catalog/stock";
 import { NotFoundError } from "../inbox/service";
 
-type Tx = Parameters<Parameters<AppCtx["db"]["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<AppCtx["db"]["transaction"]>[0]>[0];
 
 /**
  * Central (and only) way to change an order's status: validates against the shared
@@ -225,38 +225,7 @@ export async function markOrderPaid(
       .where(and(eq(orders.id, orderId), eq(orders.merchantId, merchantId)))
       .for("update");
     if (!order) throw new NotFoundError("order not found");
-
-    let current = order;
-    if (current.status === "draft") {
-      await transitionOrder(tx, current, "awaiting_payment", actor, payload);
-      current = { ...current, status: "awaiting_payment" };
-    }
-    // throws IllegalOrderTransitionError unless awaiting_payment
-    await transitionOrder(tx, current, "paid", actor, payload);
-
-    // reservation → sale (QA invariant: sold only consumes reserved quantities)
-    const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
-    for (const item of items) {
-      await applyStockMovement(tx, {
-        merchantId,
-        variantId: item.variantId,
-        type: "sold",
-        quantity: item.quantity,
-        orderId,
-        actor,
-      });
-    }
-
-    // denormalized customer rollups (DATA-MODEL.md customers.lifetime_value/orders_count)
-    await tx
-      .update(customers)
-      .set({
-        lifetimeValue: sql`${customers.lifetimeValue} + ${order.total}`,
-        ordersCount: sql`${customers.ordersCount} + 1`,
-      })
-      .where(eq(customers.id, order.customerId));
-
-    return { conversationId: order.conversationId };
+    return markOrderPaidInTx(tx, order, actor, payload);
   });
 
   await publishEvent(ctx, merchantId, {
@@ -271,6 +240,58 @@ export async function markOrderPaid(
       "✅ To'lovingiz qabul qilindi. Rahmat!",
     );
   }
+}
+
+/**
+ * Core of markOrderPaid for callers that already hold the order row lock (FOR UPDATE)
+ * in their own transaction — the payment-webhook consumer needs the order transition to
+ * commit atomically with its payment/invoice writes. Callers do their own post-commit
+ * publishEvent/sendCustomerText using the returned conversationId.
+ */
+export async function markOrderPaidInTx(
+  tx: Tx,
+  order: typeof orders.$inferSelect,
+  actor: OrderActor,
+  payload?: Record<string, unknown>,
+): Promise<{ conversationId: string | null }> {
+  let current = order;
+  if (current.status === "draft") {
+    await transitionOrder(tx, current, "awaiting_payment", actor, payload);
+    current = { ...current, status: "awaiting_payment" };
+  }
+  // throws IllegalOrderTransitionError unless awaiting_payment
+  await transitionOrder(tx, current, "paid", actor, payload);
+
+  // reservation → sale (QA invariant: sold only consumes reserved quantities)
+  const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+  for (const item of items) {
+    await applyStockMovement(tx, {
+      merchantId: order.merchantId,
+      variantId: item.variantId,
+      type: "sold",
+      quantity: item.quantity,
+      orderId: order.id,
+      actor,
+    });
+  }
+
+  // an order that just got paid has no use for an open payment link — cancel leftover
+  // pending invoices (manual mark-paid path); a webhook for one later gets flagged
+  await tx
+    .update(invoices)
+    .set({ status: "cancelled" })
+    .where(and(eq(invoices.orderId, order.id), eq(invoices.status, "pending")));
+
+  // denormalized customer rollups (DATA-MODEL.md customers.lifetime_value/orders_count)
+  await tx
+    .update(customers)
+    .set({
+      lifetimeValue: sql`${customers.lifetimeValue} + ${order.total}`,
+      ordersCount: sql`${customers.ordersCount} + 1`,
+    })
+    .where(eq(customers.id, order.customerId));
+
+  return { conversationId: order.conversationId };
 }
 
 /** Manual courier-less transitions for MVP mode (dispatch/deliver by the seller). */

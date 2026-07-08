@@ -2,6 +2,7 @@ import { z } from "zod";
 
 /** .env schema — validated at boot; the process refuses to start on invalid config. */
 const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().url().default("postgres://savdo:savdo_local@localhost:5433/savdoos"),
   REDIS_URL: z.string().url().default("redis://localhost:6380"),
   API_PORT: z.coerce.number().int().default(3100),

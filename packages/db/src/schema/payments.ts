@@ -1,4 +1,5 @@
 import { newId } from "@savdo/shared";
+import { sql } from "drizzle-orm";
 import {
   bigint,
   index,
@@ -36,6 +37,8 @@ export const invoices = pgTable(
   },
   (t) => [
     uniqueIndex("invoices_provider_invoice_uq").on(t.provider, t.providerInvoiceId),
+    // at most one open payment link per order — concurrent creates race on this
+    uniqueIndex("invoices_order_pending_uq").on(t.orderId).where(sql`${t.status} = 'pending'`),
     index("invoices_order_idx").on(t.orderId),
     index("invoices_merchant_status_idx").on(t.merchantId, t.status),
   ],

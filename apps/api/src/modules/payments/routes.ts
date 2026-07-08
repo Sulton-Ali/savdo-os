@@ -3,7 +3,7 @@ import { toTiyin } from "@savdo/shared";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { type AppCtx, QUEUE_PAYMENTS } from "../../context";
+import type { AppCtx } from "../../context";
 import type { PaymentWebhook } from "../../integrations/payments";
 import { NotFoundError } from "../inbox/service";
 import {
@@ -17,8 +17,14 @@ import {
 const idParam = z.object({ id: z.string().uuid() });
 
 export function registerPaymentRoutes(app: FastifyInstance, ctx: AppCtx): void {
+  // MockPay is the only implemented provider; its endpoints (and therefore online
+  // invoicing as a whole) must never be reachable in production — the mock checkout
+  // is unauthenticated by design. Manual mark-paid mode is unaffected by this gate.
+  const mockPayEnabled = ctx.config.NODE_ENV !== "production";
+
   // ── seller-facing ────────────────────────────────────────────────────────────
   app.post("/orders/:id/invoice", { preHandler: [app.authenticate] }, async (req, reply) => {
+    if (!mockPayEnabled) return reply.code(503).send({ error: "payment_provider_not_configured" });
     const params = idParam.safeParse(req.params);
     if (!params.success) return reply.code(400).send({ error: "invalid_id" });
     try {
@@ -47,6 +53,7 @@ export function registerPaymentRoutes(app: FastifyInstance, ctx: AppCtx): void {
 
   // ── provider webhook (persist first, ack fast, process async) ────────────────
   app.post("/webhooks/mockpay", async (req, reply) => {
+    if (!mockPayEnabled) return reply.code(404).send({ ok: false });
     const payload = (req.body ?? {}) as Record<string, unknown>;
     const parsed = mockpayWebhookSchema.safeParse(payload);
 
@@ -86,6 +93,7 @@ export function registerPaymentRoutes(app: FastifyInstance, ctx: AppCtx): void {
 
   // ── mock provider's "hosted checkout page" (local dev only) ──────────────────
   app.get<{ Params: { invoiceId: string } }>("/mock-checkout/:invoiceId", async (req, reply) => {
+    if (!mockPayEnabled) return reply.code(404).type("text/html").send("<h1>Not found</h1>");
     const [invoice] = await ctx.db
       .select()
       .from(invoices)
@@ -97,6 +105,7 @@ export function registerPaymentRoutes(app: FastifyInstance, ctx: AppCtx): void {
   app.post<{ Params: { invoiceId: string }; Body: { outcome?: string } }>(
     "/mock-checkout/:invoiceId/complete",
     async (req, reply) => {
+      if (!mockPayEnabled) return reply.code(404).send({ error: "not_found" });
       const [invoice] = await ctx.db
         .select()
         .from(invoices)

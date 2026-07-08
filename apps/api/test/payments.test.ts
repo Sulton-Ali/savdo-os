@@ -19,7 +19,7 @@ import { eq, inArray } from "drizzle-orm";
 import { loadConfig } from "../src/config";
 import { type AppCtx, createContext } from "../src/context";
 import type { PaymentWebhook } from "../src/integrations/payments";
-import { cancelOrder, createDraftOrder } from "../src/modules/orders/service";
+import { cancelOrder, createDraftOrder, markOrderPaid } from "../src/modules/orders/service";
 import { createInvoiceForOrder, processPaymentWebhookEvent } from "../src/modules/payments/service";
 
 /**
@@ -245,6 +245,73 @@ describe("payment engine (mock provider)", () => {
       .from(payments)
       .where(eq(payments.providerTxnId, w.providerTxnId));
     expect(payment?.status).toBe("flagged");
+  });
+
+  test("double payment race: two distinct txns → one confirmed, one flagged, sold once", async () => {
+    // regression (protected-path review 2026-07-08): two legitimate webhooks with
+    // different txn ids racing on one invoice must serialize on the row locks —
+    // the loser is flagged for refund, never silently confirmed
+    const order = await makeOrder(1);
+    const invoice = await createInvoiceForOrder(ctx, merchantId, order.id, userId);
+    const mk = (tag: string): PaymentWebhook => ({
+      providerInvoiceId: invoice.providerInvoiceId,
+      providerTxnId: `txn_race_${tag}_${Date.now()}`,
+      amount: BigInt(invoice.amount),
+      outcome: "paid",
+    });
+    const [e1, e2] = await Promise.all([injectWebhook(mk("a")), injectWebhook(mk("b"))]);
+    await Promise.all([processPaymentWebhookEvent(ctx, e1), processPaymentWebhookEvent(ctx, e2)]);
+
+    expect(await orderStatus(order.id)).toBe("paid");
+    const rows = await ctx.db.select().from(payments).where(eq(payments.invoiceId, invoice.id));
+    expect(rows.map((r) => r.status).sort()).toEqual(["confirmed", "flagged"]);
+    const movements = await ctx.db
+      .select()
+      .from(stockMovements)
+      .where(eq(stockMovements.orderId, order.id));
+    expect(movements.filter((m) => m.type === "sold").length).toBe(1);
+  });
+
+  test("webhook after manual mark-paid → flagged, invoice link dead, no double sale", async () => {
+    // regression: seller presses "to'lovni qabul qildim" while a payment link is open;
+    // the pending invoice is cancelled with the manual paid, a late webhook is flagged
+    const order = await makeOrder(1);
+    const invoice = await createInvoiceForOrder(ctx, merchantId, order.id, userId);
+    await markOrderPaid(ctx, merchantId, order.id, "seller", { manual: true });
+
+    const [invoiceRow] = await ctx.db.select().from(invoices).where(eq(invoices.id, invoice.id));
+    expect(invoiceRow?.status).toBe("cancelled");
+
+    const w: PaymentWebhook = {
+      providerInvoiceId: invoice.providerInvoiceId,
+      providerTxnId: `txn_manual_${Date.now()}`,
+      amount: BigInt(invoice.amount),
+      outcome: "paid",
+    };
+    await processPaymentWebhookEvent(ctx, await injectWebhook(w));
+    expect(await orderStatus(order.id)).toBe("paid");
+    const [payment] = await ctx.db
+      .select()
+      .from(payments)
+      .where(eq(payments.providerTxnId, w.providerTxnId));
+    expect(payment?.status).toBe("flagged");
+    const movements = await ctx.db
+      .select()
+      .from(stockMovements)
+      .where(eq(stockMovements.orderId, order.id));
+    expect(movements.filter((m) => m.type === "sold").length).toBe(1);
+  });
+
+  test("concurrent invoice creation → both callers get the same pending invoice", async () => {
+    // regression: invoices_order_pending_uq closes the check-then-insert race
+    const order = await makeOrder(1);
+    const [a, b] = await Promise.all([
+      createInvoiceForOrder(ctx, merchantId, order.id, userId),
+      createInvoiceForOrder(ctx, merchantId, order.id, userId),
+    ]);
+    expect(a.id).toBe(b.id);
+    const pending = await ctx.db.select().from(invoices).where(eq(invoices.orderId, order.id));
+    expect(pending.filter((i) => i.status === "pending").length).toBe(1);
   });
 
   test("tampered signature → event recorded, nothing processed", async () => {

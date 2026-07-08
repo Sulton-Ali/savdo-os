@@ -8,6 +8,13 @@
       "when": 1783429977660,
       "tag": "0000_exotic_dazzler",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1783501415994,
+      "tag": "0001_graceful_exiles",
+      "breakpoints": true
     }
   ]
 }
