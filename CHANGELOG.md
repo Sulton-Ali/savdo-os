@@ -5,6 +5,28 @@ and require owner review.
 
 ## Unreleased
 
+### Mobile — keyboard no longer covers inputs (2026-07-09)
+- On Android 16 (edge-to-edge enforced) the soft keyboard overlaid the chat composer
+  and every other text input; the old RN `KeyboardAvoidingView` was a no-op on Android
+  (`behavior=undefined`) with a hardcoded `keyboardVerticalOffset={90}`.
+  Adopted `react-native-keyboard-controller` (pinned 1.21.9 + reanimated 4.5.0 /
+  worklets 0.10.0 — the exact versions bundled inside Expo Go SDK 57) via a shared
+  `KeyboardScreen` wrapper, applied to Chat, Login, Settings, and the Catalog product
+  modal (`statusBarTranslucent`/`navigationBarTranslucent` added). `SafeAreaProvider`
+  and `KeyboardProvider` now wrap the app root; the chat list re-scrolls to the newest
+  message on `keyboardDidShow`.
+
+### Inbox — unread badge reliably resets when a chat is read (2026-07-09)
+- `markConversationRead` now publishes a `conversation.updated` realtime event when the
+  counter actually changes (guarded by `unread_count > 0`, so repeat reads stay silent
+  no-ops), letting the conversation list refresh its badge without pull-to-refresh.
+  Regression tests in `apps/api/test/inbox-read.test.ts` (zeroes + publishes once,
+  idempotent repeat, cross-tenant no-op).
+- Mobile keeps an open thread read: mark-read re-fires when an inbound message arrives
+  while the chat is on screen, the local SQLite badge is zeroed optimistically
+  (`clearUnreadLocal`), and the conversation list refetches on focus so the badge is
+  correct immediately on back-navigation (and offline).
+
 ### Mobile — bodyless POSTs were rejected by the API (2026-07-08)
 - Root cause of the "Amal bajarilmadi" failures during live-Telegram testing: the API
   client always sent `content-type: application/json`, and Fastify 400s a JSON request

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
+  Keyboard,
   StyleSheet,
   Text,
   TextInput,
@@ -10,7 +9,8 @@ import {
   View,
 } from "react-native";
 import { api, type MessageDto } from "../api/client";
-import { cacheMessages, readMessages } from "../db/local";
+import { KeyboardScreen } from "../components/KeyboardScreen";
+import { cacheMessages, clearUnreadLocal, readMessages } from "../db/local";
 import { subscribe } from "../ws";
 
 export function ChatThreadScreen({ conversationId }: { conversationId: string }) {
@@ -29,20 +29,36 @@ export function ChatThreadScreen({ conversationId }: { conversationId: string })
     }
   }, [conversationId]);
 
-  useEffect(() => {
-    void refresh();
+  // optimistic local zero + fire-and-forget server sync; safe to repeat (server no-ops)
+  const markRead = useCallback(() => {
+    clearUnreadLocal(conversationId);
     void api(`/conversations/${conversationId}/read`, { method: "POST" }).catch(() => {});
-    return subscribe((event) => {
+  }, [conversationId]);
+
+  useEffect(() => {
+    // keep the newest message visible when the keyboard shrinks the list
+    const kbSub = Keyboard.addListener("keyboardDidShow", () => {
+      listRef.current?.scrollToEnd({ animated: true });
+    });
+    void refresh();
+    markRead();
+    const unsubscribe = subscribe((event) => {
       if (event.type === "message.new") {
         const payload = event.payload as { conversationId?: string; message?: MessageDto };
         if (payload.conversationId === conversationId && payload.message) {
           const message = payload.message;
           cacheMessages([message]);
           setItems((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
+          // the thread is on screen, so an arriving customer message is read immediately
+          if (message.direction === "inbound") markRead();
         }
       }
     });
-  }, [conversationId, refresh]);
+    return () => {
+      kbSub.remove();
+      unsubscribe();
+    };
+  }, [conversationId, refresh, markRead]);
 
   async function send() {
     const body = draft.trim();
@@ -62,11 +78,7 @@ export function ChatThreadScreen({ conversationId }: { conversationId: string })
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={90}
-    >
+    <KeyboardScreen style={styles.container}>
       <FlatList
         ref={listRef}
         style={styles.list}
@@ -110,7 +122,7 @@ export function ChatThreadScreen({ conversationId }: { conversationId: string })
           <Text style={styles.sendText}>➤</Text>
         </TouchableOpacity>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { api, getBaseUrl, getToken, type ProductDto } from "../api/client";
+import { KeyboardScreen } from "../components/KeyboardScreen";
 import { formatTiyin, uzsInputToTiyin } from "../money";
 
 interface VariantDraft {
@@ -172,75 +173,87 @@ export function CatalogScreen() {
         <Text style={styles.fabText}>＋</Text>
       </TouchableOpacity>
 
-      <Modal visible={showForm} animationType="slide" onRequestClose={() => setShowForm(false)}>
-        <ScrollView style={styles.form} contentContainerStyle={{ paddingBottom: 60 }}>
-          <Text style={styles.formTitle}>Yangi mahsulot</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Nomi (masalan: Ayollar sumkasi)"
-            value={title}
-            onChangeText={setTitle}
-          />
-          <TextInput
-            style={styles.input}
-            placeholder="Tavsif (ixtiyoriy)"
-            value={description}
-            onChangeText={setDescription}
-          />
-          {variants.map((v, idx) => (
-            <View key={`variant-${idx.toString()}`} style={styles.variantForm}>
-              <Text style={styles.variantFormTitle}>Variant {idx + 1}</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="SKU (masalan: BAG-RED)"
-                autoCapitalize="characters"
-                value={v.sku}
-                onChangeText={(t) => updateVariant(idx, { sku: t })}
-              />
-              <View style={styles.rowInputs}>
+      <Modal
+        visible={showForm}
+        animationType="slide"
+        onRequestClose={() => setShowForm(false)}
+        statusBarTranslucent
+        navigationBarTranslucent
+      >
+        <KeyboardScreen>
+          <ScrollView
+            style={styles.form}
+            contentContainerStyle={{ paddingBottom: 60 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={styles.formTitle}>Yangi mahsulot</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Nomi (masalan: Ayollar sumkasi)"
+              value={title}
+              onChangeText={setTitle}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Tavsif (ixtiyoriy)"
+              value={description}
+              onChangeText={setDescription}
+            />
+            {variants.map((v, idx) => (
+              <View key={`variant-${idx.toString()}`} style={styles.variantForm}>
+                <Text style={styles.variantFormTitle}>Variant {idx + 1}</Text>
                 <TextInput
-                  style={[styles.input, styles.inputHalf]}
-                  placeholder="O'lcham"
-                  value={v.size}
-                  onChangeText={(t) => updateVariant(idx, { size: t })}
+                  style={styles.input}
+                  placeholder="SKU (masalan: BAG-RED)"
+                  autoCapitalize="characters"
+                  value={v.sku}
+                  onChangeText={(t) => updateVariant(idx, { sku: t })}
                 />
-                <TextInput
-                  style={[styles.input, styles.inputHalf]}
-                  placeholder="Rang"
-                  value={v.color}
-                  onChangeText={(t) => updateVariant(idx, { color: t })}
-                />
+                <View style={styles.rowInputs}>
+                  <TextInput
+                    style={[styles.input, styles.inputHalf]}
+                    placeholder="O'lcham"
+                    value={v.size}
+                    onChangeText={(t) => updateVariant(idx, { size: t })}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.inputHalf]}
+                    placeholder="Rang"
+                    value={v.color}
+                    onChangeText={(t) => updateVariant(idx, { color: t })}
+                  />
+                </View>
+                <View style={styles.rowInputs}>
+                  <TextInput
+                    style={[styles.input, styles.inputHalf]}
+                    placeholder="Narx (UZS)"
+                    keyboardType="numeric"
+                    value={v.priceUzs}
+                    onChangeText={(t) => updateVariant(idx, { priceUzs: t })}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.inputHalf]}
+                    placeholder="Soni"
+                    keyboardType="numeric"
+                    value={v.qty}
+                    onChangeText={(t) => updateVariant(idx, { qty: t })}
+                  />
+                </View>
               </View>
-              <View style={styles.rowInputs}>
-                <TextInput
-                  style={[styles.input, styles.inputHalf]}
-                  placeholder="Narx (UZS)"
-                  keyboardType="numeric"
-                  value={v.priceUzs}
-                  onChangeText={(t) => updateVariant(idx, { priceUzs: t })}
-                />
-                <TextInput
-                  style={[styles.input, styles.inputHalf]}
-                  placeholder="Soni"
-                  keyboardType="numeric"
-                  value={v.qty}
-                  onChangeText={(t) => updateVariant(idx, { qty: t })}
-                />
-              </View>
+            ))}
+            <TouchableOpacity onPress={() => setVariants((vs) => [...vs, emptyVariant()])}>
+              <Text style={styles.addVariant}>+ Variant qo'shish</Text>
+            </TouchableOpacity>
+            <View style={styles.formButtons}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowForm(false)}>
+                <Text style={styles.cancelText}>Bekor</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.saveBtn} onPress={save} disabled={saving}>
+                <Text style={styles.saveText}>{saving ? "…" : "Saqlash"}</Text>
+              </TouchableOpacity>
             </View>
-          ))}
-          <TouchableOpacity onPress={() => setVariants((vs) => [...vs, emptyVariant()])}>
-            <Text style={styles.addVariant}>+ Variant qo'shish</Text>
-          </TouchableOpacity>
-          <View style={styles.formButtons}>
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowForm(false)}>
-              <Text style={styles.cancelText}>Bekor</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.saveBtn} onPress={save} disabled={saving}>
-              <Text style={styles.saveText}>{saving ? "…" : "Saqlash"}</Text>
-            </TouchableOpacity>
-          </View>
-        </ScrollView>
+          </ScrollView>
+        </KeyboardScreen>
       </Modal>
     </View>
   );

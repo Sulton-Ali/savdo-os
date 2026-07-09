@@ -1,3 +1,4 @@
+import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { api, type ConversationDto } from "../api/client";
@@ -34,13 +35,21 @@ export function ConversationListScreen({
   }, []);
 
   useEffect(() => {
-    void refresh();
     return subscribe((event) => {
       if (event.type === "message.new" || event.type === "conversation.updated") {
         void refresh();
       }
     });
   }, [refresh]);
+
+  // fires on mount AND on back-navigation from a thread: show the optimistic
+  // cache state (unread already zeroed locally) instantly, then reconcile
+  useFocusEffect(
+    useCallback(() => {
+      setItems(readConversations());
+      void refresh();
+    }, [refresh]),
+  );
 
   return (
     <FlatList

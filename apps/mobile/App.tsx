@@ -2,8 +2,10 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import { KeyboardProvider } from "react-native-keyboard-controller";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { type ConversationDto, loadSession } from "./src/api/client";
 import { CatalogScreen } from "./src/screens/CatalogScreen";
 import { ChatThreadScreen } from "./src/screens/ChatThreadScreen";
@@ -68,6 +70,14 @@ function TabIcon({ glyph }: { glyph: string }) {
   return <Text style={{ fontSize: 18 }}>{glyph}</Text>;
 }
 
+function Providers({ children }: { children: ReactNode }) {
+  return (
+    <SafeAreaProvider>
+      <KeyboardProvider>{children}</KeyboardProvider>
+    </SafeAreaProvider>
+  );
+}
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const [authed, setAuthed] = useState(false);
@@ -83,15 +93,17 @@ export default function App() {
 
   if (!ready) {
     return (
-      <View style={{ flex: 1, justifyContent: "center" }}>
-        <ActivityIndicator size="large" color="#1a73e8" />
-      </View>
+      <Providers>
+        <View style={{ flex: 1, justifyContent: "center" }}>
+          <ActivityIndicator size="large" color="#1a73e8" />
+        </View>
+      </Providers>
     );
   }
 
   if (!authed) {
     return (
-      <>
+      <Providers>
         <StatusBar style="dark" />
         <LoginScreen
           onLoggedIn={() => {
@@ -99,47 +111,49 @@ export default function App() {
             connectRealtime();
           }}
         />
-      </>
+      </Providers>
     );
   }
 
   return (
-    <NavigationContainer>
-      <StatusBar style="dark" />
-      <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: "#1a73e8" }}>
-        <Tabs.Screen
-          name="InboxTab"
-          component={InboxStack}
-          options={{
-            headerShown: false,
-            title: "Xabarlar",
-            tabBarIcon: () => <TabIcon glyph="💬" />,
-          }}
-        />
-        <Tabs.Screen
-          name="CatalogTab"
-          component={CatalogScreen}
-          options={{ title: "Katalog", tabBarIcon: () => <TabIcon glyph="📦" /> }}
-        />
-        <Tabs.Screen
-          name="OrdersTab"
-          component={OrdersScreen}
-          options={{ title: "Buyurtmalar", tabBarIcon: () => <TabIcon glyph="🧾" /> }}
-        />
-        <Tabs.Screen
-          name="SettingsTab"
-          options={{ title: "Sozlamalar", tabBarIcon: () => <TabIcon glyph="⚙️" /> }}
-        >
-          {() => (
-            <SettingsScreen
-              onLogout={() => {
-                disconnectRealtime();
-                setAuthed(false);
-              }}
-            />
-          )}
-        </Tabs.Screen>
-      </Tabs.Navigator>
-    </NavigationContainer>
+    <Providers>
+      <NavigationContainer>
+        <StatusBar style="dark" />
+        <Tabs.Navigator screenOptions={{ tabBarActiveTintColor: "#1a73e8" }}>
+          <Tabs.Screen
+            name="InboxTab"
+            component={InboxStack}
+            options={{
+              headerShown: false,
+              title: "Xabarlar",
+              tabBarIcon: () => <TabIcon glyph="💬" />,
+            }}
+          />
+          <Tabs.Screen
+            name="CatalogTab"
+            component={CatalogScreen}
+            options={{ title: "Katalog", tabBarIcon: () => <TabIcon glyph="📦" /> }}
+          />
+          <Tabs.Screen
+            name="OrdersTab"
+            component={OrdersScreen}
+            options={{ title: "Buyurtmalar", tabBarIcon: () => <TabIcon glyph="🧾" /> }}
+          />
+          <Tabs.Screen
+            name="SettingsTab"
+            options={{ title: "Sozlamalar", tabBarIcon: () => <TabIcon glyph="⚙️" /> }}
+          >
+            {() => (
+              <SettingsScreen
+                onLogout={() => {
+                  disconnectRealtime();
+                  setAuthed(false);
+                }}
+              />
+            )}
+          </Tabs.Screen>
+        </Tabs.Navigator>
+      </NavigationContainer>
+    </Providers>
   );
 }

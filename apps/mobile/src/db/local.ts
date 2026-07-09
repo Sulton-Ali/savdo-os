@@ -74,6 +74,11 @@ export function readConversations(): ConversationDto[] {
   }));
 }
 
+/** Optimistic read-state: zero the cached badge before the server round-trip lands. */
+export function clearUnreadLocal(conversationId: string): void {
+  db.runSync("update conversations set unread_count = 0 where id = ?", [conversationId]);
+}
+
 export function cacheMessages(items: MessageDto[]): void {
   db.withTransactionSync(() => {
     for (const m of items) {

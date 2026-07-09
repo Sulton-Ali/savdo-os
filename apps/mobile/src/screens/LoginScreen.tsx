@@ -1,17 +1,11 @@
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { defaultBaseUrl, login } from "../api/client";
+import { KeyboardScreen } from "../components/KeyboardScreen";
 
 export function LoginScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
+  const insets = useSafeAreaInsets();
   const [apiUrl, setApiUrl] = useState(defaultBaseUrl());
   const [phone, setPhone] = useState("+998901234567");
   const [password, setPassword] = useState("");
@@ -32,9 +26,8 @@ export function LoginScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <KeyboardScreen
+      style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
     >
       <Text style={styles.logo}>SavdoOS</Text>
       <Text style={styles.subtitle}>Sotuvchi paneli</Text>
@@ -68,7 +61,7 @@ export function LoginScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
       <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={busy}>
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Kirish</Text>}
       </TouchableOpacity>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

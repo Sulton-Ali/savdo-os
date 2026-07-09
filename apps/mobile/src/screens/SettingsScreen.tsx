@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity } from "react-native";
 import { api, getBaseUrl, logout } from "../api/client";
+import { KeyboardScreen } from "../components/KeyboardScreen";
 
 interface Settings {
   name?: string;
@@ -57,45 +58,47 @@ export function SettingsScreen({ onLogout }: { onLogout: () => void }) {
   }
 
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.shop}>{name}</Text>
-      <Text style={styles.server}>Server: {getBaseUrl()}</Text>
+    <KeyboardScreen>
+      <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+        <Text style={styles.shop}>{name}</Text>
+        <Text style={styles.server}>Server: {getBaseUrl()}</Text>
 
-      <Text style={styles.sectionTitle}>Ombor (kuryer olib ketadigan joy)</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Manzil"
-        value={address}
-        onChangeText={setAddress}
-      />
-      <TextInput
-        style={styles.input}
-        placeholder="Kenglik (lat), masalan 41.2856"
-        value={lat}
-        onChangeText={setLat}
-        keyboardType="numbers-and-punctuation"
-      />
-      <TextInput
-        style={styles.input}
-        placeholder="Uzunlik (lng), masalan 69.2034"
-        value={lng}
-        onChangeText={setLng}
-        keyboardType="numbers-and-punctuation"
-      />
-      <TouchableOpacity style={styles.saveBtn} onPress={save} disabled={saving}>
-        <Text style={styles.saveText}>{saving ? "…" : "Saqlash"}</Text>
-      </TouchableOpacity>
+        <Text style={styles.sectionTitle}>Ombor (kuryer olib ketadigan joy)</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Manzil"
+          value={address}
+          onChangeText={setAddress}
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Kenglik (lat), masalan 41.2856"
+          value={lat}
+          onChangeText={setLat}
+          keyboardType="numbers-and-punctuation"
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Uzunlik (lng), masalan 69.2034"
+          value={lng}
+          onChangeText={setLng}
+          keyboardType="numbers-and-punctuation"
+        />
+        <TouchableOpacity style={styles.saveBtn} onPress={save} disabled={saving}>
+          <Text style={styles.saveText}>{saving ? "…" : "Saqlash"}</Text>
+        </TouchableOpacity>
 
-      <TouchableOpacity
-        style={styles.logoutBtn}
-        onPress={async () => {
-          await logout();
-          onLogout();
-        }}
-      >
-        <Text style={styles.logoutText}>Chiqish</Text>
-      </TouchableOpacity>
-    </ScrollView>
+        <TouchableOpacity
+          style={styles.logoutBtn}
+          onPress={async () => {
+            await logout();
+            onLogout();
+          }}
+        >
+          <Text style={styles.logoutText}>Chiqish</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </KeyboardScreen>
   );
 }
 
