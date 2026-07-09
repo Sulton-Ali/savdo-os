@@ -6,7 +6,7 @@ import {
   messages,
   webhookEvents,
 } from "@savdo/db";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { type AppCtx, publishEvent, QUEUE_OUTBOUND } from "../../context";
 import { type TgMessage, tgUpdateSchema } from "../../integrations/telegram/types";
 
@@ -290,10 +290,25 @@ export async function markConversationRead(
   merchantId: string,
   conversationId: string,
 ): Promise<void> {
-  await ctx.db
+  // gt guard keeps repeat reads idempotent: no row touched, no event published
+  const updated = await ctx.db
     .update(conversations)
     .set({ unreadCount: 0 })
-    .where(and(eq(conversations.id, conversationId), eq(conversations.merchantId, merchantId)));
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        eq(conversations.merchantId, merchantId),
+        gt(conversations.unreadCount, 0),
+      ),
+    )
+    .returning({ id: conversations.id });
+
+  if (updated.length > 0) {
+    await publishEvent(ctx, merchantId, {
+      type: "conversation.updated",
+      payload: { conversationId, unreadCount: 0 },
+    });
+  }
 }
 
 function serializeMessage(m: typeof messages.$inferSelect): Record<string, unknown> {
