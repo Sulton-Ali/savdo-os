@@ -4,7 +4,6 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useState } from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
-import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { type ConversationDto, loadSession } from "./src/api/client";
 import { CatalogScreen } from "./src/screens/CatalogScreen";
@@ -71,11 +70,7 @@ function TabIcon({ glyph }: { glyph: string }) {
 }
 
 function Providers({ children }: { children: ReactNode }) {
-  return (
-    <SafeAreaProvider>
-      <KeyboardProvider>{children}</KeyboardProvider>
-    </SafeAreaProvider>
-  );
+  return <SafeAreaProvider>{children}</SafeAreaProvider>;
 }
 
 export default function App() {

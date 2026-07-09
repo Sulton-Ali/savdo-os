@@ -9,12 +9,19 @@ and require owner review.
 - On Android 16 (edge-to-edge enforced) the soft keyboard overlaid the chat composer
   and every other text input; the old RN `KeyboardAvoidingView` was a no-op on Android
   (`behavior=undefined`) with a hardcoded `keyboardVerticalOffset={90}`.
-  Adopted `react-native-keyboard-controller` (pinned 1.21.9 + reanimated 4.5.0 /
-  worklets 0.10.0 — the exact versions bundled inside Expo Go SDK 57) via a shared
-  `KeyboardScreen` wrapper, applied to Chat, Login, Settings, and the Catalog product
-  modal (`statusBarTranslucent`/`navigationBarTranslucent` added). `SafeAreaProvider`
-  and `KeyboardProvider` now wrap the app root; the chat list re-scrolls to the newest
-  message on `keyboardDidShow`.
+  New shared `KeyboardScreen` wrapper (pure JS, RN core `Keyboard` events +
+  `measureInWindow`) pads the screen by the measured keyboard overlap — computed in
+  window coordinates so headers/tab bars need no per-screen offsets. Applied to Chat,
+  Login, Settings, and the Catalog product modal. `SafeAreaProvider` now wraps the app
+  root; the chat list re-scrolls to the newest message via FlatList `onLayout`.
+- `react-native-keyboard-controller` was tried first (native module IS bundled in
+  Expo Go SDK 57) but its reanimated-driven `KeyboardAvoidingView` never moves inside
+  Expo Go even though its `KeyboardEvents` fire — device-verified, then dropped along
+  with the reanimated/worklets deps.
+- Known issue: `bun run simulate` runs with `--cwd tools/simulator`, so the root
+  `.env` is not loaded and the webhook secret falls back to the default → API
+  correctly rejects with 401 when `TELEGRAM_WEBHOOK_SECRET` is customized.
+  Workaround: `export $(grep TELEGRAM_WEBHOOK_SECRET .env) && bun run simulate`.
 
 ### Inbox — unread badge reliably resets when a chat is read (2026-07-09)
 - `markConversationRead` now publishes a `conversation.updated` realtime event when the

@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  FlatList,
-  Keyboard,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { api, type MessageDto } from "../api/client";
 import { KeyboardScreen } from "../components/KeyboardScreen";
 import { cacheMessages, clearUnreadLocal, readMessages } from "../db/local";
@@ -36,10 +28,6 @@ export function ChatThreadScreen({ conversationId }: { conversationId: string })
   }, [conversationId]);
 
   useEffect(() => {
-    // keep the newest message visible when the keyboard shrinks the list
-    const kbSub = Keyboard.addListener("keyboardDidShow", () => {
-      listRef.current?.scrollToEnd({ animated: true });
-    });
     void refresh();
     markRead();
     const unsubscribe = subscribe((event) => {
@@ -54,10 +42,7 @@ export function ChatThreadScreen({ conversationId }: { conversationId: string })
         }
       }
     });
-    return () => {
-      kbSub.remove();
-      unsubscribe();
-    };
+    return unsubscribe;
   }, [conversationId, refresh, markRead]);
 
   async function send() {
@@ -85,6 +70,7 @@ export function ChatThreadScreen({ conversationId }: { conversationId: string })
         data={items}
         keyExtractor={(m) => m.id}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+        onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
         renderItem={({ item }) => (
           <View
             style={[
