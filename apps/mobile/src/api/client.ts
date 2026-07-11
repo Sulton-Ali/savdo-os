@@ -52,9 +52,49 @@ export async function login(apiUrl: string, phone: string, password: string): Pr
   ]);
 }
 
+export async function register(
+  apiUrl: string,
+  args: { phone: string; password: string; shopName: string; displayName?: string },
+): Promise<void> {
+  baseUrl = apiUrl.replace(/\/$/, "");
+  const res = await fetch(`${baseUrl}/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  if (!res.ok) {
+    if (res.status === 409) throw new Error("Bu telefon raqam allaqachon ro'yxatdan o'tgan");
+    if (res.status === 429) throw new Error("Juda ko'p urinish — keyinroq urinib ko'ring");
+    throw new Error("Ro'yxatdan o'tib bo'lmadi");
+  }
+  const data = (await res.json()) as { token: string };
+  token = data.token;
+  await AsyncStorage.multiSet([
+    ["apiUrl", baseUrl],
+    ["token", token],
+  ]);
+}
+
 export async function logout(): Promise<void> {
   token = null;
   await AsyncStorage.removeItem("token");
+}
+
+export interface ChannelDto {
+  id: string;
+  type: string;
+  externalId: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface PairingDto {
+  id: string;
+  code: string;
+  status: string;
+  expiresAt: string;
+  deepLink?: string;
+  channelId?: string | null;
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {

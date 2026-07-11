@@ -8,7 +8,12 @@ import {
 } from "@savdo/db";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { type AppCtx, publishEvent, QUEUE_OUTBOUND } from "../../context";
-import { type TgMessage, tgUpdateSchema } from "../../integrations/telegram/types";
+import { type TgMessage, type TgUpdate, tgUpdateSchema } from "../../integrations/telegram/types";
+import {
+  advancePairingOnStart,
+  channelRefForSend,
+  completePairingOnBusinessConnection,
+} from "../channels/service";
 
 /**
  * Processes one persisted telegram webhook event (called by the BullMQ worker).
@@ -28,11 +33,23 @@ export async function processTelegramWebhookEvent(
 
   try {
     const update = tgUpdateSchema.parse(event.payload);
-    const tgMessage = update.message ?? update.business_message;
-    if (tgMessage) {
-      const channelExternalId = event.headers?.["x-savdo-channel"] ?? "mock-bot-001";
-      await ingestMessage(ctx, channelExternalId, tgMessage);
+    const channelKey = event.headers?.["x-savdo-channel"] ?? "mock-bot-001";
+
+    if (channelKey === "platform") {
+      await processPlatformUpdate(ctx, update);
+    } else {
+      const tgMessage = update.message ?? update.business_message;
+      if (tgMessage) {
+        // Mode B business_message may also arrive on a dedicated path in tests;
+        // prefer business_connection_id when present so routing matches the channel row.
+        const channelExternalId =
+          tgMessage.business_connection_id && update.business_message
+            ? tgMessage.business_connection_id
+            : channelKey;
+        await ingestMessage(ctx, channelExternalId, tgMessage);
+      }
     }
+
     await ctx.db
       .update(webhookEvents)
       .set({ processedAt: new Date(), error: null })
@@ -233,12 +250,38 @@ export async function deliverOutboundMessage(ctx: AppCtx, messageId: string): Pr
   if (row.message.externalMessageId) return; // already delivered (retry replay)
 
   const { externalMessageId } = await ctx.messaging.sendText(
-    // credentials are encrypted at rest once real tokens exist; mock channels have none
-    { id: row.channel.id, token: row.channel.credentialsEncrypted ?? "mock-token" },
+    channelRefForSend(ctx, row.channel),
     row.conversation.externalThreadId,
     row.message.body ?? "",
   );
   await ctx.db.update(messages).set({ externalMessageId }).where(eq(messages.id, messageId));
+}
+
+async function processPlatformUpdate(ctx: AppCtx, update: TgUpdate): Promise<void> {
+  if (update.business_connection) {
+    const bc = update.business_connection;
+    await completePairingOnBusinessConnection(ctx, {
+      userId: String(bc.user.id),
+      connectionId: bc.id,
+      isEnabled: bc.is_enabled,
+    });
+    return;
+  }
+
+  const msg = update.message;
+  if (msg?.text?.startsWith("/start")) {
+    const parts = msg.text.trim().split(/\s+/);
+    const code = parts[1];
+    if (code && msg.from) {
+      await advancePairingOnStart(ctx, code, String(msg.from.id), msg.chat.id);
+    }
+    return;
+  }
+
+  const biz = update.business_message;
+  if (biz?.business_connection_id) {
+    await ingestMessage(ctx, biz.business_connection_id, biz);
+  }
 }
 
 export async function listConversations(ctx: AppCtx, merchantId: string) {

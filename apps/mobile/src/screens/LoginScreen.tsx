@@ -4,7 +4,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { defaultBaseUrl, login } from "../api/client";
 import { KeyboardScreen } from "../components/KeyboardScreen";
 
-export function LoginScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
+export function LoginScreen({
+  onLoggedIn,
+  onRegister,
+}: {
+  onLoggedIn: () => void;
+  onRegister: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const [apiUrl, setApiUrl] = useState(defaultBaseUrl());
   const [phone, setPhone] = useState("+998901234567");
@@ -61,6 +67,10 @@ export function LoginScreen({ onLoggedIn }: { onLoggedIn: () => void }) {
       <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={busy}>
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Kirish</Text>}
       </TouchableOpacity>
+
+      <TouchableOpacity style={styles.linkBtn} onPress={onRegister} disabled={busy}>
+        <Text style={styles.linkText}>Yangi do'kon ochish</Text>
+      </TouchableOpacity>
     </KeyboardScreen>
   );
 }
@@ -86,4 +96,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  linkBtn: { marginTop: 18, alignItems: "center" },
+  linkText: { color: "#1a73e8", fontSize: 14, fontWeight: "600" },
 });

@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import type { AppCtx } from "./context";
 import { registerAuthRoutes } from "./modules/auth/routes";
 import { registerCatalogRoutes } from "./modules/catalog/routes";
+import { registerChannelRoutes } from "./modules/channels/routes";
 import { registerDeliveryRoutes } from "./modules/delivery/routes";
 import { registerInboxRoutes } from "./modules/inbox/routes";
 import { registerOrderRoutes } from "./modules/orders/routes";
@@ -61,6 +62,7 @@ export async function buildApp(ctx: AppCtx): Promise<FastifyInstance> {
   app.get("/health", async () => ({ ok: true, service: "savdoos-api" }));
 
   registerAuthRoutes(app, ctx);
+  registerChannelRoutes(app, ctx);
   registerInboxRoutes(app, ctx);
   registerCatalogRoutes(app, ctx);
   registerOrderRoutes(app, ctx);

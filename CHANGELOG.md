@@ -5,6 +5,25 @@ and require owner review.
 
 ## Unreleased
 
+### M5 — self-serve onboarding: register + Mode A/B Telegram connect (2026-07-11) ⚠ auth/webhooks
+- AES-256-GCM credential encryption (`apps/api/src/crypto/credentials.ts`); `ENCRYPTION_KEY`
+  required in production; per-channel `channels.webhook_secret` with constant-time verify
+  (global `TELEGRAM_WEBHOOK_SECRET` remains mock/legacy fallback). Migration `0002_next_mattie_franklin`
+  adds `webhook_secret`, `channel_pairings`, global `merchant_users.phone` uniqueness.
+- ⚠ `POST /auth/register` (phone + password + shop name; OTP seam documented; Redis rate
+  limit 10/h/IP) + Expo `RegisterScreen`. Protected-path: auth.
+- ⚠ Mode A: `POST /channels/telegram/bot` — BotFather token → `getMe` → encrypt →
+  `setWebhook` → channel row; list/disconnect API; Settings UI. Protected-path: webhooks.
+- ⚠ Mode B: platform webhook `/webhooks/telegram/platform`, pairing state machine
+  (`pending → started → connected`, 30-min TTL), business_message routing + outbound
+  `business_connection_id`. Settings "Telegram Business ulash" + poll.
+- Simulator: `--secret`, `--platform --pair-start`, `--business-connect`; mock stubs
+  `getMe` / `setWebhook` / `deleteWebhook`. Tests: `crypto.test.ts`, `onboarding.test.ts`.
+
+### M5 — staging infra complete: deploy workflow + runbook (2026-07-11)
+- `.github/workflows/deploy.yml`: build → GHCR → SSH compose pull/migrate/up.
+- `infra/README.md` Hetzner/Caddy/DNS/secrets runbook. Workstream A ROADMAP items checked.
+
 ### M5 — staging infra: Dockerfile, compose, Caddy, MockPay flag (2026-07-11) ⚠ payments gate
 - `apps/api/Dockerfile` (oven/bun:1.3.14, repo-root context, two-stage with bun isolated
   store carried whole — root `node_modules` alone breaks workspace resolution) +

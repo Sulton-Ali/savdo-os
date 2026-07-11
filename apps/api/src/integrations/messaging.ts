@@ -9,6 +9,8 @@ export interface ChannelRef {
   id: string;
   /** decrypted provider token; mock channels use a placeholder */
   token: string;
+  /** Mode B: Telegram Business connection id passed to sendMessage */
+  businessConnectionId?: string;
 }
 
 export interface SendTextResult {

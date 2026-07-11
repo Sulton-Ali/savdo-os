@@ -6,6 +6,10 @@ export type ChannelType = (typeof CHANNEL_TYPES)[number];
 export const CHANNEL_STATUSES = ["active", "disconnected", "error"] as const;
 export type ChannelStatus = (typeof CHANNEL_STATUSES)[number];
 
+/** Mode B Telegram Business pairing state machine (ADR-007). */
+export const CHANNEL_PAIRING_STATUSES = ["pending", "started", "connected", "expired"] as const;
+export type ChannelPairingStatus = (typeof CHANNEL_PAIRING_STATUSES)[number];
+
 export const MESSAGE_DIRECTIONS = ["inbound", "outbound"] as const;
 export type MessageDirection = (typeof MESSAGE_DIRECTIONS)[number];
 

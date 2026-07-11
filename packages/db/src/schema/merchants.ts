@@ -8,7 +8,12 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { channelStatusEnum, channelTypeEnum, merchantUserRoleEnum } from "./enums";
+import {
+  channelPairingStatusEnum,
+  channelStatusEnum,
+  channelTypeEnum,
+  merchantUserRoleEnum,
+} from "./enums";
 
 export const merchants = pgTable("merchants", {
   id: uuid("id").primaryKey().$defaultFn(newId),
@@ -38,7 +43,8 @@ export const merchantUsers = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("merchant_users_merchant_phone_uq").on(t.merchantId, t.phone),
+    // global uniqueness — self-serve registration (M5); one login phone across the platform
+    uniqueIndex("merchant_users_phone_uq").on(t.phone),
     index("merchant_users_merchant_idx").on(t.merchantId),
   ],
 );
@@ -54,11 +60,36 @@ export const channels = pgTable(
     externalId: text("external_id").notNull(),
     // provider token encrypted at rest (AES-GCM, key held outside the DB)
     credentialsEncrypted: text("credentials_encrypted"),
+    // per-channel Telegram secret_token; NULL → fall back to TELEGRAM_WEBHOOK_SECRET (mock/legacy)
+    webhookSecret: text("webhook_secret"),
     status: channelStatusEnum("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("channels_type_external_uq").on(t.type, t.externalId),
     index("channels_merchant_idx").on(t.merchantId),
+  ],
+);
+
+/** Mode B pairing dance (ADR-007): pending → started → connected | expired (30-min TTL). */
+export const channelPairings = pgTable(
+  "channel_pairings",
+  {
+    id: uuid("id").primaryKey().$defaultFn(newId),
+    merchantId: uuid("merchant_id")
+      .notNull()
+      .references(() => merchants.id),
+    code: text("code").notNull(),
+    status: channelPairingStatusEnum("status").notNull().default("pending"),
+    telegramUserId: text("telegram_user_id"),
+    channelId: uuid("channel_id").references(() => channels.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("channel_pairings_code_uq").on(t.code),
+    index("channel_pairings_merchant_idx").on(t.merchantId),
+    index("channel_pairings_telegram_user_idx").on(t.telegramUserId),
   ],
 );

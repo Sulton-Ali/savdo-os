@@ -1,4 +1,5 @@
 import {
+  CHANNEL_PAIRING_STATUSES,
   CHANNEL_STATUSES,
   CHANNEL_TYPES,
   CONVERSATION_STATUSES,
@@ -17,6 +18,7 @@ import { pgEnum } from "drizzle-orm/pg-core";
 // pg enums mirror the closed unions in @savdo/shared — one source of truth for values.
 export const channelTypeEnum = pgEnum("channel_type", CHANNEL_TYPES);
 export const channelStatusEnum = pgEnum("channel_status", CHANNEL_STATUSES);
+export const channelPairingStatusEnum = pgEnum("channel_pairing_status", CHANNEL_PAIRING_STATUSES);
 export const merchantUserRoleEnum = pgEnum("merchant_user_role", MERCHANT_USER_ROLES);
 export const conversationStatusEnum = pgEnum("conversation_status", CONVERSATION_STATUSES);
 export const messageDirectionEnum = pgEnum("message_direction", MESSAGE_DIRECTIONS);

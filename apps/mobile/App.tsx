@@ -12,6 +12,7 @@ import { ConversationListScreen } from "./src/screens/ConversationListScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { NewOrderScreen } from "./src/screens/NewOrderScreen";
 import { OrdersScreen } from "./src/screens/OrdersScreen";
+import { RegisterScreen } from "./src/screens/RegisterScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { connectRealtime, disconnectRealtime } from "./src/ws";
 
@@ -76,6 +77,7 @@ function Providers({ children }: { children: ReactNode }) {
 export default function App() {
   const [ready, setReady] = useState(false);
   const [authed, setAuthed] = useState(false);
+  const [showRegister, setShowRegister] = useState(false);
 
   useEffect(() => {
     void loadSession().then((hasSession) => {
@@ -100,12 +102,24 @@ export default function App() {
     return (
       <Providers>
         <StatusBar style="dark" />
-        <LoginScreen
-          onLoggedIn={() => {
-            setAuthed(true);
-            connectRealtime();
-          }}
-        />
+        {showRegister ? (
+          <RegisterScreen
+            onRegistered={() => {
+              setShowRegister(false);
+              setAuthed(true);
+              connectRealtime();
+            }}
+            onBack={() => setShowRegister(false)}
+          />
+        ) : (
+          <LoginScreen
+            onLoggedIn={() => {
+              setAuthed(true);
+              connectRealtime();
+            }}
+            onRegister={() => setShowRegister(true)}
+          />
+        )}
       </Providers>
     );
   }

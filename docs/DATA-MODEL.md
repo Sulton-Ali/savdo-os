@@ -10,6 +10,7 @@ evolves it via migrations + ADRs, never by editing history.
 ```
 merchants ─┬─ merchant_users
            ├─ channels ──────────── conversations ── messages
+           ├─ channel_pairings (M5 Mode B)
            ├─ customers ─┬─ customer_addresses
            │             └─ (conversations link to customers)
            ├─ products ── product_variants ── stock_movements
@@ -46,7 +47,13 @@ A connected messaging integration for a merchant.
 | type | `telegram_bot` \| `telegram_business` \| `instagram` |
 | external_id | bot ID / business-connection ID / IG account ID |
 | credentials_encrypted | provider token, encrypted at rest (AES-GCM, key outside DB) |
+| webhook_secret | per-channel Telegram `secret_token` (NULL → legacy global env fallback) |
 | status | `active` \| `disconnected` \| `error` |
+
+### channel_pairings (M5 Mode B)
+Short-lived Telegram Business pairing dance (ADR-007).
+`id, merchant_id, code, status (pending|started|connected|expired), telegram_user_id,
+channel_id, expires_at, created_at, updated_at` — 30-min TTL; polled by the app.
 
 ### customers
 | column | notes |

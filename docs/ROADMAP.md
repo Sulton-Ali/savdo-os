@@ -6,12 +6,11 @@
 > **bottleneck is owner review/approval time (~10–15 hrs/week)** plus external parties
 > (payment providers, Yandex, Meta). Durations are estimates, not commitments.
 
-> **Current status (2026-07-11):** milestone **M4.1** shipped. Working today (local, against
-> mock providers): Telegram inbox end-to-end (mock Telegram + real-Telegram tested once),
-> catalog + stock ledger, draft orders from chat, mock payment engine (M3/M3.1 hardened),
-> mock Yandex dispatch/tracking, Expo app v0 with local-first SQLite reads. **In progress:
-> M5 — staging deployment + self-serve SaaS onboarding** (see the M5 section below; owner
-> decision 2026-07-11 pulled self-serve onboarding forward from the post-MVP backlog).
+> **Current status (2026-07-11):** milestone **M5** code complete (staging infra + self-serve
+> onboarding). Working today (local, against mock providers): Telegram inbox end-to-end,
+> catalog + stock ledger, draft orders from chat, mock payment engine, mock Yandex,
+> Expo app with registration + Mode A/B Telegram connect. **Owner ops remaining:** push
+> `main`, provision Hetzner + DNS, set staging secrets, accept ADR-007.
 
 ---
 
@@ -48,9 +47,9 @@
 - [x] CI pipeline (GitHub Actions): typecheck, lint (Biome), unit tests, Drizzle migration
       check on every PR. **Agents may not merge a red pipeline.** *(M0)*
 - [x] Drizzle schema v0 for core entities (see [DATA-MODEL.md](./DATA-MODEL.md)) + first migration. *(M0)*
-- [ ] Staging environment: single VPS (or Railway/Fly.io) with HTTPS — required early because
-      Telegram webhooks need a public TLS endpoint. → **being closed by M5 workstream A**
-      (Hetzner CX33 + Caddy + deploy-on-push; see ADR-007).
+- [x] Staging environment: single VPS (or Railway/Fly.io) with HTTPS — required early because
+      Telegram webhooks need a public TLS endpoint. → **closed by M5 workstream A**
+      (Hetzner CX33 + Caddy + deploy-on-push; see ADR-007). Owner provisions VPS/DNS.
 - [x] Secrets management convention (`.env` schema validated with a config parser at boot). *(M0)*
 
 ### Agent-ops deliverables
@@ -82,10 +81,10 @@ from the app reach the customer.
 - [x] Telegram integration service: webhook receiver (Fastify route, <50ms ack, work queued
       to Redis), outbound send via Bot API. *(M1 — against the local telegram-mock; verified
       once against real Telegram during M4.1 testing)*
-- [ ] **Channel decision implemented** (see ADR-003 in DECISIONS.md): Telegram **Business
+- [x] **Channel decision implemented** (see ADR-003 in DECISIONS.md): Telegram **Business
       connected-bot** mode so customers chat with the seller's normal account, or a dedicated
       shop bot — pilot merchant's preference decides the default. → **both modes ship
-      self-serve in M5** (ingest parses both shapes since M1; connect flows are M5 scope).
+      self-serve in M5** (ingest parses both shapes since M1; connect flows shipped M5).
 - [x] Conversation + Customer Profile domain: auto-create customer on first message; bind
       phone number when shared (Telegram contact share request flow). *(M1)*
 - [x] Message persistence (PostgreSQL) + active-session cache (Redis). *(M1)*
@@ -200,26 +199,27 @@ stays deferred**. Design record: ADR-007.
 
 ### Workstream A — Staging infrastructure (closes the Phase 0 leftover)
 
-- [ ] `apps/api/Dockerfile` (Bun 1.3.14 image) + `infra/compose.staging.yml`
+- [x] `apps/api/Dockerfile` (Bun 1.3.14 image) + `infra/compose.staging.yml`
       (api+workers single container, Postgres, Redis, MinIO, Caddy; one-shot migrate service).
-- [ ] Caddy TLS at `savdo.sjalolov.dev`; product photos proxied at `/media/*`.
-- [ ] Deploy-on-push: GitHub Actions → GHCR image → SSH → compose pull/migrate/up. ⚠ includes
+- [x] Caddy TLS at `savdo.sjalolov.dev`; product photos proxied at `/media/*`.
+- [x] Deploy-on-push: GitHub Actions → GHCR image → SSH → compose pull/migrate/up. ⚠ includes
       a small payments-routes diff (`MOCKPAY_ENABLED` flag) — owner review.
-- [ ] `infra/README.md` runbook: Hetzner CX33 bootstrap, ufw, server `.env`, Spaceship DNS.
+- [x] `infra/README.md` runbook: Hetzner CX33 bootstrap, ufw, server `.env`, Spaceship DNS.
+      *(Live VPS + DNS remain owner ops — secrets `STAGING_*` must be set before first deploy.)*
 
 ### Workstream B — Self-serve onboarding
 
-- [ ] Credential encryption at rest (AES-256-GCM, `ENCRYPTION_KEY` env) — also closes the
+- [x] Credential encryption at rest (AES-256-GCM, `ENCRYPTION_KEY` env) — also closes the
       Phase 6 item "per-merchant bot tokens/credentials encrypted at rest".
-- [ ] ⚠ Self-serve registration: `POST /auth/register` (phone+password+shop name, no OTP
+- [x] ⚠ Self-serve registration: `POST /auth/register` (phone+password+shop name, no OTP
       yet — OTP seam documented), global phone uniqueness, rate limiting; RegisterScreen
       in the app.
-- [ ] ⚠ Own-bot connect (Mode A): paste BotFather token → validated via `getMe` → encrypted
+- [x] ⚠ Own-bot connect (Mode A): paste BotFather token → validated via `getMe` → encrypted
       → per-channel webhook secret → `setWebhook`. Channel list/disconnect API + UI.
-- [ ] ⚠ Telegram Business connect (Mode B): platform bot + pairing flow (deep-link code →
+- [x] ⚠ Telegram Business connect (Mode B): platform bot + pairing flow (deep-link code →
       `/start` → `business_connection` update → channel bound to merchant); business
       message routing + outbound via `business_connection_id`.
-- [ ] Simulator upgrades so both connect flows are fully testable locally.
+- [x] Simulator upgrades so both connect flows are fully testable locally.
 
 **Out of scope (deferred):** subscription billing; per-merchant Yandex delivery credentials
 (schema already accommodates them via `channels.credentials_encrypted`-style blobs); SMS OTP
@@ -302,7 +302,7 @@ manual work.
 | 2     | Inventory & orders          | ✅ done (M2/M2.5)                          | —                                   |
 | 3     | Payments                    | ✅ mock done (M3/M3.1) — real provider gated | **Payme/Click/aggregator contract** |
 | 4     | Yandex Delivery             | ✅ mock done (M4) — real client gated      | **Yandex corporate account**        |
-| M5    | Staging + self-serve onboarding | 🔨 in progress                         | Domain DNS (owner)                  |
+| M5    | Staging + self-serve onboarding | ✅ code done — owner VPS/DNS pending     | Domain DNS (owner)                  |
 | 5     | Instagram unified inbox     | not started                               | **Meta App Review**                 |
 | 6     | Pilot & hardening           | not started                               | Pilot merchant commitment           |
 

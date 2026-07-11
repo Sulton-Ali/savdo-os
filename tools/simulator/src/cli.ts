@@ -9,6 +9,10 @@
  *   bun run simulate -- --send "Salom!"               # one-shot message, then wait for a reply
  *   bun run simulate -- --contact +998935550101       # share phone (contact button)
  *   bun run simulate -- --location 41.311,69.279      # drop a location pin
+ *   bun run simulate -- --secret <per-channel-secret> # Mode A connected bot webhook secret
+ *   bun run simulate -- --platform --pair-start CODE  # Mode B: /start <code> on platform bot
+ *   bun run simulate -- --platform --business-connect USER_ID CONN_ID
+ *   bun run simulate -- --channel <biz-conn-id> --business --secret <plat-secret>
  */
 
 export {};
@@ -22,14 +26,21 @@ const has = (name: string) => args.includes(`--${name}`);
 
 const API = process.env.PUBLIC_API_URL ?? "http://localhost:3100";
 const MOCK = process.env.TELEGRAM_API_BASE ?? "http://localhost:3010";
-const SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "local-dev-telegram-secret";
+const DEFAULT_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET ?? "local-dev-telegram-secret";
+const PLATFORM_SECRET = process.env.PLATFORM_TELEGRAM_WEBHOOK_SECRET ?? "local-dev-platform-secret";
 const CHANNEL = flag("channel") ?? "mock-bot-001";
 const CHAT_ID = flag("chat") ?? "1001";
 const NAME = flag("name") ?? "Aziza";
 const BUSINESS = has("business");
+const PLATFORM = has("platform");
+const SECRET = flag("secret") ?? (PLATFORM ? PLATFORM_SECRET : DEFAULT_SECRET);
 
 let updateId = Date.now() % 1_000_000_000;
 let messageId = updateId;
+
+function webhookPath(): string {
+  return PLATFORM ? "platform" : CHANNEL;
+}
 
 function baseMessage(): Record<string, unknown> {
   return {
@@ -37,16 +48,20 @@ function baseMessage(): Record<string, unknown> {
     from: { id: Number(CHAT_ID), first_name: NAME },
     chat: { id: Number(CHAT_ID), type: "private" },
     date: Math.floor(Date.now() / 1000),
-    ...(BUSINESS ? { business_connection_id: "biz-conn-1" } : {}),
+    ...(BUSINESS ? { business_connection_id: flag("biz") ?? CHANNEL } : {}),
   };
 }
 
-async function sendUpdate(message: Record<string, unknown>): Promise<void> {
+async function sendUpdate(
+  message: Record<string, unknown>,
+  extra?: Record<string, unknown>,
+): Promise<void> {
   const update = {
     update_id: updateId++,
-    [BUSINESS ? "business_message" : "message"]: message,
+    ...extra,
+    ...(extra?.business_connection ? {} : { [BUSINESS ? "business_message" : "message"]: message }),
   };
-  const res = await fetch(`${API}/webhooks/telegram/${CHANNEL}`, {
+  const res = await fetch(`${API}/webhooks/telegram/${webhookPath()}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -55,13 +70,13 @@ async function sendUpdate(message: Record<string, unknown>): Promise<void> {
     body: JSON.stringify(update),
   });
   if (!res.ok) console.error(`[simulator] webhook rejected: ${res.status} ${await res.text()}`);
+  else console.log(`[simulator] webhook ok → /webhooks/telegram/${webhookPath()}`);
 }
 
 const sendText = (text: string) => sendUpdate({ ...baseMessage(), text });
 
 async function pollReplies(): Promise<void> {
   let since = 0;
-  // skip anything already in the outbox from previous sessions
   const initial = await fetch(`${MOCK}/outbox?chat_id=${CHAT_ID}`).then(
     (r) => r.json() as Promise<{ entries: { seq: number }[] }>,
   );
@@ -82,9 +97,36 @@ async function pollReplies(): Promise<void> {
   }, 700);
 }
 
+// --- Mode B helpers ---
+if (flag("pair-start")) {
+  const code = flag("pair-start") as string;
+  await sendUpdate({ ...baseMessage(), text: `/start ${code}` });
+  console.log(`[simulator] platform /start ${code}`);
+  process.exit(0);
+}
+
+if (has("business-connect")) {
+  const userId = Number(flag("business-connect") ?? CHAT_ID);
+  const connId = args[args.indexOf("--business-connect") + 2] ?? "biz-conn-sim-1";
+  await sendUpdate(
+    {},
+    {
+      business_connection: {
+        id: connId,
+        user: { id: userId, first_name: NAME },
+        user_chat_id: userId,
+        date: Math.floor(Date.now() / 1000),
+        is_enabled: true,
+      },
+    },
+  );
+  console.log(`[simulator] business_connection ${connId} for user ${userId}`);
+  process.exit(0);
+}
+
 console.log(
-  `[simulator] ${NAME} (chat ${CHAT_ID}) → ${API}/webhooks/telegram/${CHANNEL} ` +
-    `(${BUSINESS ? "business_message" : "message"} shape)`,
+  `[simulator] ${NAME} (chat ${CHAT_ID}) → ${API}/webhooks/telegram/${webhookPath()} ` +
+    `(${BUSINESS ? "business_message" : PLATFORM ? "platform" : "message"} shape)`,
 );
 await pollReplies();
 

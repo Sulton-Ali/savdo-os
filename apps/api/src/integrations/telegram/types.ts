@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 /**
- * Subset of the Telegram Bot API update shape that Phase 1 handles.
+ * Subset of the Telegram Bot API update shape that Phase 1 + M5 handle.
  * Both `message` (dedicated bot) and `business_message` (Telegram Business connected bot)
- * are ingested by the same pipeline — ADR-003.
+ * are ingested by the same pipeline — ADR-003. Platform-bot pairing also consumes
+ * `business_connection` updates and `/start <code>` messages.
  */
 
 export const tgUserSchema = z.object({
@@ -34,11 +35,22 @@ export const tgMessageSchema = z.object({
   business_connection_id: z.string().optional(),
 });
 
+export const tgBusinessConnectionSchema = z.object({
+  id: z.string(),
+  user: tgUserSchema,
+  user_chat_id: z.number(),
+  date: z.number(),
+  can_reply: z.boolean().optional(),
+  is_enabled: z.boolean(),
+});
+
 export const tgUpdateSchema = z.object({
   update_id: z.number(),
   message: tgMessageSchema.optional(),
   business_message: tgMessageSchema.optional(),
+  business_connection: tgBusinessConnectionSchema.optional(),
 });
 
 export type TgUpdate = z.infer<typeof tgUpdateSchema>;
 export type TgMessage = z.infer<typeof tgMessageSchema>;
+export type TgBusinessConnection = z.infer<typeof tgBusinessConnectionSchema>;

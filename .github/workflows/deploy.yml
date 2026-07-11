@@ -1,0 +1,90 @@
+# Staging deploy-on-push (ADR-007). Builds the API image, pushes to GHCR, SSHes to
+# the Hetzner VPS, pulls, migrates, and restarts. Secrets (owner-managed):
+#   STAGING_HOST          — VPS IP or hostname
+#   STAGING_SSH_USER      — typically root or deploy
+#   STAGING_SSH_KEY       — private key (ed25519) with access to the host
+#   STAGING_SSH_PORT      — optional, defaults to 22
+# Package write is needed for GHCR; GITHUB_TOKEN is sufficient when the package
+# is under the same org/user as the repo.
+name: Deploy staging
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: staging-deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/sulton-ali/savdo-os-api
+  REMOTE_DIR: /opt/savdoos
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image tag
+        id: meta
+        run: echo "tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE }}:latest
+
+      - name: Deploy over SSH
+        env:
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_SSH_PORT: ${{ secrets.STAGING_SSH_PORT }}
+          IMAGE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${STAGING_HOST:-}" ] || [ -z "${STAGING_SSH_USER:-}" ] || [ -z "${STAGING_SSH_KEY:-}" ]; then
+            echo "STAGING_HOST / STAGING_SSH_USER / STAGING_SSH_KEY secrets are required"
+            exit 1
+          fi
+          PORT="${STAGING_SSH_PORT:-22}"
+          install -m 600 /dev/null "$HOME/.ssh_deploy_key"
+          printf '%s\n' "$STAGING_SSH_KEY" > "$HOME/.ssh_deploy_key"
+          SSH=(ssh -i "$HOME/.ssh_deploy_key" -p "$PORT"
+            -o StrictHostKeyChecking=accept-new
+            -o UserKnownHostsFile="$HOME/.ssh_known_hosts"
+            "${STAGING_SSH_USER}@${STAGING_HOST}")
+          SCP=(scp -i "$HOME/.ssh_deploy_key" -P "$PORT"
+            -o StrictHostKeyChecking=accept-new
+            -o UserKnownHostsFile="$HOME/.ssh_known_hosts")
+
+          "${SCP[@]}" infra/compose.staging.yml infra/Caddyfile \
+            "${STAGING_SSH_USER}@${STAGING_HOST}:${REMOTE_DIR}/"
+
+          # GHCR pull on the server uses the same GITHUB_TOKEN (short-lived) via
+          # a one-shot docker login over SSH.
+          "${SSH[@]}" "set -euo pipefail
+            cd ${REMOTE_DIR}
+            echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin
+            export IMAGE_TAG='${IMAGE_TAG}'
+            docker compose -f compose.staging.yml pull api
+            docker compose -f compose.staging.yml --profile ops run --rm migrate
+            docker compose -f compose.staging.yml up -d
+            docker compose -f compose.staging.yml ps
+          "
