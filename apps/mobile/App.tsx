@@ -5,13 +5,14 @@ import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useState } from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { type ConversationDto, loadSession } from "./src/api/client";
+import { type ConversationDto, loadSession, type ProductDto } from "./src/api/client";
 import { CatalogScreen } from "./src/screens/CatalogScreen";
 import { ChatThreadScreen } from "./src/screens/ChatThreadScreen";
 import { ConversationListScreen } from "./src/screens/ConversationListScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { NewOrderScreen } from "./src/screens/NewOrderScreen";
 import { OrdersScreen } from "./src/screens/OrdersScreen";
+import { ProductEditScreen } from "./src/screens/ProductEditScreen";
 import { RegisterScreen } from "./src/screens/RegisterScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { connectRealtime, disconnectRealtime } from "./src/ws";
@@ -22,7 +23,13 @@ export type InboxStackParamList = {
   NewOrder: { conversationId: string };
 };
 
+export type CatalogStackParamList = {
+  CatalogList: undefined;
+  ProductEdit: { product: ProductDto };
+};
+
 const Stack = createNativeStackNavigator<InboxStackParamList>();
+const CatalogNav = createNativeStackNavigator<CatalogStackParamList>();
 const Tabs = createBottomTabNavigator();
 
 function InboxStack() {
@@ -63,6 +70,25 @@ function InboxStack() {
         )}
       </Stack.Screen>
     </Stack.Navigator>
+  );
+}
+
+function CatalogStack() {
+  return (
+    <CatalogNav.Navigator>
+      <CatalogNav.Screen name="CatalogList" options={{ title: "Katalog" }}>
+        {({ navigation }) => (
+          <CatalogScreen
+            onOpenProduct={(p: ProductDto) => navigation.navigate("ProductEdit", { product: p })}
+          />
+        )}
+      </CatalogNav.Screen>
+      <CatalogNav.Screen name="ProductEdit" options={{ title: "Mahsulotni tahrirlash" }}>
+        {({ route, navigation }) => (
+          <ProductEditScreen product={route.params.product} onDone={() => navigation.goBack()} />
+        )}
+      </CatalogNav.Screen>
+    </CatalogNav.Navigator>
   );
 }
 
@@ -140,8 +166,12 @@ export default function App() {
           />
           <Tabs.Screen
             name="CatalogTab"
-            component={CatalogScreen}
-            options={{ title: "Katalog", tabBarIcon: () => <TabIcon glyph="📦" /> }}
+            component={CatalogStack}
+            options={{
+              headerShown: false,
+              title: "Katalog",
+              tabBarIcon: () => <TabIcon glyph="📦" />,
+            }}
           />
           <Tabs.Screen
             name="OrdersTab"

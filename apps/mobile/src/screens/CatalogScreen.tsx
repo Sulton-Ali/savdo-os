@@ -1,5 +1,6 @@
+import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -13,7 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { api, getBaseUrl, getToken, type ProductDto } from "../api/client";
+import { api, type ProductDto, uploadProductPhoto } from "../api/client";
 import { KeyboardScreen } from "../components/KeyboardScreen";
 import { formatTiyin, uzsInputToTiyin } from "../money";
 
@@ -27,7 +28,7 @@ interface VariantDraft {
 
 const emptyVariant = (): VariantDraft => ({ sku: "", size: "", color: "", priceUzs: "", qty: "" });
 
-export function CatalogScreen() {
+export function CatalogScreen({ onOpenProduct }: { onOpenProduct?: (p: ProductDto) => void }) {
   const [products, setProducts] = useState<ProductDto[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -44,9 +45,12 @@ export function CatalogScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  // refresh whenever the tab (re)gains focus — e.g. returning from the edit screen
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
 
   async function save() {
     const payloadVariants = [];
@@ -99,16 +103,8 @@ export function CatalogScreen() {
     });
     const asset = result.assets?.[0];
     if (result.canceled || !asset) return;
-    const blob = await (await fetch(asset.uri)).blob();
-    const res = await fetch(`${getBaseUrl()}/products/${product.id}/photos`, {
-      method: "POST",
-      headers: {
-        "content-type": asset.mimeType ?? "image/jpeg",
-        authorization: `Bearer ${getToken()}`,
-      },
-      body: blob,
-    });
-    if (!res.ok) {
+    const ok = await uploadProductPhoto(product.id, asset.uri, asset.mimeType ?? undefined);
+    if (!ok) {
       Alert.alert("Xato", "Rasm yuklanmadi");
       return;
     }
@@ -132,7 +128,11 @@ export function CatalogScreen() {
         }
         ListEmptyComponent={<Text style={styles.empty}>Katalog bo'sh — mahsulot qo'shing</Text>}
         renderItem={({ item }) => (
-          <View style={styles.card}>
+          <TouchableOpacity
+            style={styles.card}
+            activeOpacity={onOpenProduct ? 0.7 : 1}
+            onPress={() => onOpenProduct?.(item)}
+          >
             <View style={styles.cardHeader}>
               {item.photos[0] ? (
                 <Image source={{ uri: item.photos[0] }} style={styles.photo} />
@@ -149,24 +149,26 @@ export function CatalogScreen() {
                   </Text>
                 ) : null}
               </View>
-            </View>
-            {item.variants.map((v) => {
-              const low = v.quantityOnHand <= 2;
-              return (
-                <View key={v.id} style={styles.variantRow}>
-                  <Text style={styles.sku}>
-                    {v.sku}
-                    {Object.values(v.attrs).length > 0 && ` · ${Object.values(v.attrs).join("/")}`}
-                  </Text>
-                  <Text style={styles.price}>{formatTiyin(v.price)}</Text>
-                  <Text style={[styles.stock, low && styles.stockLow]}>
-                    {v.quantityOnHand} dona
-                    {v.quantityReserved > 0 && ` (+${v.quantityReserved} band)`}
-                  </Text>
+              {item.variants.some((v) => v.lowStock) && (
+                <View style={styles.lowBadge}>
+                  <Text style={styles.lowBadgeText}>Kam qoldi</Text>
                 </View>
-              );
-            })}
-          </View>
+              )}
+            </View>
+            {item.variants.map((v) => (
+              <View key={v.id} style={styles.variantRow}>
+                <Text style={styles.sku}>
+                  {v.sku}
+                  {Object.values(v.attrs).length > 0 && ` · ${Object.values(v.attrs).join("/")}`}
+                </Text>
+                <Text style={styles.price}>{formatTiyin(v.price)}</Text>
+                <Text style={[styles.stock, v.lowStock && styles.stockLow]}>
+                  {v.quantityOnHand} dona
+                  {v.quantityReserved > 0 && ` (+${v.quantityReserved} band)`}
+                </Text>
+              </View>
+            ))}
+          </TouchableOpacity>
         )}
       />
       <TouchableOpacity style={styles.fab} onPress={() => setShowForm(true)}>
@@ -297,6 +299,15 @@ const styles = StyleSheet.create({
   price: { fontSize: 13, fontWeight: "600", marginRight: 10 },
   stock: { fontSize: 13, color: "#2e7d32", minWidth: 78, textAlign: "right" },
   stockLow: { color: "#c62828", fontWeight: "700" },
+  lowBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: "#fdecea",
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginLeft: 6,
+  },
+  lowBadgeText: { color: "#c62828", fontSize: 11, fontWeight: "700" },
   fab: {
     position: "absolute",
     right: 20,

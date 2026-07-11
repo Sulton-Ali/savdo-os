@@ -114,6 +114,24 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Raw image upload — the API expects an image/* body, not JSON. */
+export async function uploadProductPhoto(
+  productId: string,
+  uri: string,
+  mimeType?: string,
+): Promise<boolean> {
+  const blob = await (await fetch(uri)).blob();
+  const res = await fetch(`${baseUrl}/products/${productId}/photos`, {
+    method: "POST",
+    headers: {
+      "content-type": mimeType ?? "image/jpeg",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: blob,
+  });
+  return res.ok;
+}
+
 export interface ConversationDto {
   id: string;
   customerId: string | null;
@@ -142,6 +160,8 @@ export interface VariantDto {
   price: string;
   quantityOnHand: number;
   quantityReserved: number;
+  lowStockThreshold: number;
+  lowStock: boolean;
 }
 
 export interface ProductDto {
