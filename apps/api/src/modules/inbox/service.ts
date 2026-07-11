@@ -296,7 +296,10 @@ export async function shareProducts(
   const rows = await ctx.db
     .select({ product: products, variant: productVariants })
     .from(products)
-    .leftJoin(productVariants, eq(productVariants.productId, products.id))
+    .leftJoin(
+      productVariants,
+      and(eq(productVariants.productId, products.id), eq(productVariants.status, "active")),
+    )
     .where(
       and(
         inArray(products.id, args.productIds),

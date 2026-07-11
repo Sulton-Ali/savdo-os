@@ -82,6 +82,8 @@ export async function createDraftOrder(ctx: AppCtx, input: DraftOrderInput) {
         and(
           inArray(productVariants.id, variantIds),
           eq(productVariants.merchantId, input.merchantId),
+          eq(productVariants.status, "active"),
+          eq(products.status, "active"),
         ),
       );
     const byId = new Map(variants.map((v) => [v.variant.id, v]));
