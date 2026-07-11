@@ -1,4 +1,4 @@
-import { ORDER_STATUSES, type OrderStatus } from "@savdo/shared";
+import { MANUAL_PAYMENT_METHODS, ORDER_STATUSES, type OrderStatus } from "@savdo/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppCtx } from "../../context";
@@ -27,6 +27,9 @@ const createSchema = z.object({
 });
 
 const idParam = z.object({ id: z.string().uuid() });
+
+// how the manual payment was received; optional keeps pre-M6 empty-body callers working
+const markPaidInput = z.object({ method: z.enum(MANUAL_PAYMENT_METHODS).optional() });
 
 export function registerOrderRoutes(app: FastifyInstance, ctx: AppCtx): void {
   app.get("/orders", { preHandler: [app.authenticate] }, async (req, reply) => {
@@ -90,11 +93,13 @@ export function registerOrderRoutes(app: FastifyInstance, ctx: AppCtx): void {
   // mark-paid converts reservations to sales — same money-truth path M3 webhooks use.
   app.post("/orders/:id/mark-paid", { preHandler: [app.authenticate] }, async (req, reply) => {
     const params = idParam.safeParse(req.params);
-    if (!params.success) return reply.code(400).send({ error: "invalid_id" });
+    const body = markPaidInput.safeParse(req.body ?? {});
+    if (!params.success || !body.success) return reply.code(400).send({ error: "invalid_request" });
     try {
       await markOrderPaid(ctx, req.auth.merchantId, params.data.id, "seller", {
         manual: true,
         userId: req.auth.userId,
+        ...(body.data.method ? { method: body.data.method } : {}),
       });
       return await getOrder(ctx, req.auth.merchantId, params.data.id);
     } catch (err) {

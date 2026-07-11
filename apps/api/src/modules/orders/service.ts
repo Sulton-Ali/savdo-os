@@ -447,6 +447,8 @@ export function serializeOrder(
       to: e.toStatus,
       actor: e.actor,
       at: e.createdAt.toISOString(),
+      // manual payment method (M6) — null for online/webhook payments and older events
+      method: (e.payload as { method?: string } | null)?.method ?? null,
     })),
   };
 }

@@ -27,6 +27,21 @@ export class TelegramChannel implements MessagingChannel {
     return { externalMessageId: String(data.result.message_id) };
   }
 
+  async sendPhoto(
+    channel: ChannelRef,
+    chatId: string,
+    photoUrl: string,
+    caption?: string,
+  ): Promise<SendTextResult> {
+    const body: Record<string, unknown> = { chat_id: chatId, photo: photoUrl };
+    if (caption) body.caption = caption;
+    if (channel.businessConnectionId) {
+      body.business_connection_id = channel.businessConnectionId;
+    }
+    const result = await this.callApi<{ message_id: number }>(channel.token, "sendPhoto", body);
+    return { externalMessageId: String(result.message_id) };
+  }
+
   async getMe(token: string): Promise<{ id: number; username?: string; firstName: string }> {
     const data = await this.callApi<{
       id: number;

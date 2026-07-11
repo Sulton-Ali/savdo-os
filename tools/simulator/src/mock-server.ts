@@ -12,6 +12,9 @@ interface OutboxEntry {
   messageId: number;
   at: string;
   businessConnectionId?: string;
+  // sendPhoto entries; text mirrors the caption so CLI printing stays uniform
+  photoUrl?: string;
+  caption?: string;
 }
 
 interface WebhookReg {
@@ -74,6 +77,34 @@ Bun.serve({
         `[telegram-mock] → chat ${entry.chatId}` +
           (entry.businessConnectionId ? ` (biz ${entry.businessConnectionId})` : "") +
           `: ${entry.text}`,
+      );
+      return Response.json({ ok: true, result: { message_id: entry.messageId } });
+    }
+
+    if (req.method === "POST" && token && method === "sendPhoto") {
+      const body = (await req.json()) as {
+        chat_id: string | number;
+        photo: string;
+        caption?: string;
+        business_connection_id?: string;
+      };
+      const entry: OutboxEntry = {
+        seq: nextSeq++,
+        chatId: String(body.chat_id),
+        text: body.caption ?? "",
+        photoUrl: body.photo,
+        messageId: nextMessageId++,
+        at: new Date().toISOString(),
+        ...(body.caption ? { caption: body.caption } : {}),
+        ...(body.business_connection_id
+          ? { businessConnectionId: body.business_connection_id }
+          : {}),
+      };
+      outbox.push(entry);
+      console.log(
+        `[telegram-mock] → chat ${entry.chatId}` +
+          (entry.businessConnectionId ? ` (biz ${entry.businessConnectionId})` : "") +
+          `: 🖼 ${entry.photoUrl}${entry.caption ? ` — ${entry.caption.split("\n")[0]}` : ""}`,
       );
       return Response.json({ ok: true, result: { message_id: entry.messageId } });
     }

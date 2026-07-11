@@ -55,5 +55,9 @@ export const WEBHOOK_SOURCES = [
 ] as const;
 export type WebhookSource = (typeof WEBHOOK_SOURCES)[number];
 
+/** How a manually confirmed payment was received (stored in order_events.payload.method). */
+export const MANUAL_PAYMENT_METHODS = ["cash", "card_transfer", "other"] as const;
+export type ManualPaymentMethod = (typeof MANUAL_PAYMENT_METHODS)[number];
+
 export const MERCHANT_USER_ROLES = ["owner", "operator"] as const;
 export type MerchantUserRole = (typeof MERCHANT_USER_ROLES)[number];

@@ -15,6 +15,13 @@ const settingsInput = z.object({
   warehouseAddress: z.string().min(1).max(300).optional(),
   warehouseLat: z.number().min(-90).max(90).optional(),
   warehouseLng: z.number().min(-180).max(180).optional(),
+  // transfer card shared with customers in chat (Humo/Uzcard) — stored as 16 plain digits
+  cardNumber: z
+    .string()
+    .transform((s) => s.replace(/\s/g, ""))
+    .pipe(z.string().regex(/^\d{16}$/, "16 digits expected"))
+    .optional(),
+  cardHolder: z.string().min(1).max(100).optional(),
 });
 
 export function registerDeliveryRoutes(app: FastifyInstance, ctx: AppCtx): void {
@@ -55,6 +62,8 @@ export function registerDeliveryRoutes(app: FastifyInstance, ctx: AppCtx): void 
       warehouseAddress: m?.warehouseAddress ?? null,
       warehouseLat: m?.warehouseLat ?? null,
       warehouseLng: m?.warehouseLng ?? null,
+      cardNumber: m?.cardNumber ?? null,
+      cardHolder: m?.cardHolder ?? null,
     };
   });
 

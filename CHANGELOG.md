@@ -5,6 +5,30 @@ and require owner review.
 
 ## Unreleased
 
+### M6 — chat commerce: share products / share card / mark-paid method (2026-07-11)
+- **Share products into chat**: `POST /conversations/:id/share-products` (1–10 ids,
+  merchant-scoped, active only) — one outbound message per product, photo + caption via new
+  `MessagingChannel.sendPhoto` (Telegram `sendPhoto`; caption ≤1024, price via new shared
+  `formatSom`); photoless products fall back to text. Outbound photo `messages.media_url`
+  stores the object-storage key; resolved to a public URL at delivery and in the API DTO
+  (inbound Telegram file_ids untouched). Chat UI: `+` attach sheet → multi-select
+  `ProductPickerModal`; outbound photo bubbles render `<Image>`.
+- **Share payment card**: `merchants.card_number`/`card_holder` (migration
+  `0003_abandoned_thanos`, merchants only — not a protected table; plain text by design,
+  the card is meant to be sent to customers). Settings "To'lov kartasi" section +
+  GET/PATCH `/merchant/settings` (16-digit validation, spaces stripped).
+  `POST /conversations/:id/share-card` → formatted text message; 409 `card_not_set`.
+- **Manual mark-paid method**: optional `{method: cash|card_transfer|other}` body on
+  `POST /orders/:id/mark-paid`, recorded in `order_events.payload` (no `payments` row —
+  manual payments have no invoice) and serialized on order events; mobile method chooser
+  replaces the plain confirm, Tarix timeline shows "· naqd / karta o'tkazma / boshqa".
+  No payments-module or webhook code touched; empty-body callers unchanged.
+- Simulator mock server stubs `sendPhoto` (outbox entries gain `photoUrl`/`caption`).
+  Tests: `share.test.ts` (8 new incl. delivery branch, tenant denial, truncation),
+  `mark-paid-method.test.ts`. Verified end-to-end locally (webhook → share → outbox →
+  mark-paid). Known issue: inbound photo file_ids still render as "📷 Rasm" label in the
+  app (no file_id→URL resolution yet); Expo UI changes not yet exercised on a device.
+
 ### Docs — STATUS.md handoff for next session (2026-07-11)
 - New [docs/STATUS.md](docs/STATUS.md): what works, staging topology, smoke results, open
   gaps, next slice (Expo push), mobile Expo Go notes. Linked from docs README, ROADMAP

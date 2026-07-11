@@ -18,6 +18,8 @@ interface Settings {
   warehouseAddress: string | null;
   warehouseLat: number | null;
   warehouseLng: number | null;
+  cardNumber: string | null;
+  cardHolder: string | null;
 }
 
 export function SettingsScreen({ onLogout }: { onLogout: () => void }) {
@@ -25,6 +27,8 @@ export function SettingsScreen({ onLogout }: { onLogout: () => void }) {
   const [address, setAddress] = useState("");
   const [lat, setLat] = useState("");
   const [lng, setLng] = useState("");
+  const [card, setCard] = useState("");
+  const [cardHolder, setCardHolder] = useState("");
   const [saving, setSaving] = useState(false);
   const [channels, setChannels] = useState<ChannelDto[]>([]);
   const [botToken, setBotToken] = useState("");
@@ -45,6 +49,8 @@ export function SettingsScreen({ onLogout }: { onLogout: () => void }) {
         setAddress(s.warehouseAddress ?? "");
         setLat(s.warehouseLat?.toString() ?? "");
         setLng(s.warehouseLng?.toString() ?? "");
+        setCard(s.cardNumber ?? "");
+        setCardHolder(s.cardHolder ?? "");
       })
       .catch(() => {});
   }, []);
@@ -80,6 +86,11 @@ export function SettingsScreen({ onLogout }: { onLogout: () => void }) {
       Alert.alert("Xato", "Uzunlik (lng) noto'g'ri");
       return;
     }
+    const cardDigits = card.replace(/\s/g, "");
+    if (cardDigits && !/^\d{16}$/.test(cardDigits)) {
+      Alert.alert("Xato", "Karta raqami 16 ta raqamdan iborat bo'lishi kerak");
+      return;
+    }
     setSaving(true);
     try {
       await api("/merchant/settings", {
@@ -88,9 +99,11 @@ export function SettingsScreen({ onLogout }: { onLogout: () => void }) {
           ...(address ? { warehouseAddress: address } : {}),
           ...(lat ? { warehouseLat: latN } : {}),
           ...(lng ? { warehouseLng: lngN } : {}),
+          ...(cardDigits ? { cardNumber: cardDigits } : {}),
+          ...(cardHolder.trim() ? { cardHolder: cardHolder.trim() } : {}),
         }),
       });
-      Alert.alert("Saqlandi", "Ombor manzili yangilandi");
+      Alert.alert("Saqlandi", "Sozlamalar yangilandi");
     } catch {
       Alert.alert("Xato", "Saqlab bo'lmadi");
     } finally {
@@ -199,6 +212,23 @@ export function SettingsScreen({ onLogout }: { onLogout: () => void }) {
             {pairing.status === "pending" || pairing.status === "started" ? " — kutilyapti…" : ""}
           </Text>
         )}
+
+        <Text style={styles.sectionTitle}>To'lov kartasi</Text>
+        <Text style={styles.hint}>Mijozga chatda yuboriladigan karta (Humo/Uzcard)</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Karta raqami (8600 1234 5678 9012)"
+          value={card}
+          onChangeText={setCard}
+          keyboardType="number-pad"
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Karta egasi (Ism Familiya)"
+          value={cardHolder}
+          onChangeText={setCardHolder}
+          autoCapitalize="words"
+        />
 
         <Text style={styles.sectionTitle}>Ombor (kuryer olib ketadigan joy)</Text>
         <TextInput

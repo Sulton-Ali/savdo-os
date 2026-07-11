@@ -173,7 +173,7 @@ export interface OrderDto {
   reservationExpiresAt: string | null;
   createdAt: string;
   items?: OrderItemDto[];
-  events?: { from: string | null; to: string; actor: string; at: string }[];
+  events?: { from: string | null; to: string; actor: string; at: string; method?: string | null }[];
 }
 
 export interface InvoiceDto {

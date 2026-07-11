@@ -19,4 +19,11 @@ export interface SendTextResult {
 
 export interface MessagingChannel {
   sendText(channel: ChannelRef, chatId: string, text: string): Promise<SendTextResult>;
+  /** Send a photo by public URL; caption max 1024 chars (caller truncates). */
+  sendPhoto(
+    channel: ChannelRef,
+    chatId: string,
+    photoUrl: string,
+    caption?: string,
+  ): Promise<SendTextResult>;
 }

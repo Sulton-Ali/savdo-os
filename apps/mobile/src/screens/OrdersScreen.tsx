@@ -28,6 +28,12 @@ export const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   cancelled: { label: "Bekor qilindi", color: "#c62828" },
 };
 
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  cash: "naqd",
+  card_transfer: "karta o'tkazma",
+  other: "boshqa",
+};
+
 export function StatusChip({ status }: { status: string }) {
   const meta = STATUS_LABELS[status] ?? { label: status, color: "#555" };
   return (
@@ -121,6 +127,32 @@ export function OrdersScreen() {
     return `Amal bajarilmadi\n(${msg})`;
   }
 
+  function markPaid(order: OrderDto) {
+    const submit = async (method: string) => {
+      try {
+        await api(`/orders/${order.id}/mark-paid`, {
+          method: "POST",
+          body: JSON.stringify({ method }),
+        });
+        setSelected(await api<OrderDto>(`/orders/${order.id}`));
+        await refresh();
+      } catch (e) {
+        Alert.alert("Xato", errText(e));
+      }
+    };
+    // 3 buttons max — Android caps Alert buttons; backdrop tap cancels
+    Alert.alert(
+      "To'lov usuli",
+      "To'lov qanday qabul qilindi?",
+      [
+        { text: "Naqd", onPress: () => void submit("cash") },
+        { text: "Karta o'tkazma", onPress: () => void submit("card_transfer") },
+        { text: "Boshqa", onPress: () => void submit("other") },
+      ],
+      { cancelable: true },
+    );
+  }
+
   function action(order: OrderDto, endpoint: string, confirmText: string) {
     Alert.alert("Tasdiqlash", confirmText, [
       { text: "Yo'q" },
@@ -185,7 +217,8 @@ export function OrdersScreen() {
         <Text style={styles.timelineTitle}>Tarix</Text>
         {selected.events?.map((e) => (
           <Text key={e.at} style={styles.event}>
-            {new Date(e.at).toLocaleString("uz-UZ")} — {STATUS_LABELS[e.to]?.label ?? e.to}{" "}
+            {new Date(e.at).toLocaleString("uz-UZ")} — {STATUS_LABELS[e.to]?.label ?? e.to}
+            {e.to === "paid" && e.method ? ` · ${PAYMENT_METHOD_LABELS[e.method] ?? e.method}` : ""}{" "}
             <Text style={styles.eventActor}>({e.actor})</Text>
           </Text>
         ))}
@@ -200,10 +233,7 @@ export function OrdersScreen() {
           </TouchableOpacity>
         )}
         {(selected.status === "draft" || selected.status === "awaiting_payment") && (
-          <TouchableOpacity
-            style={styles.secondaryBtn}
-            onPress={() => action(selected, "mark-paid", "To'lov qabul qilindi deb belgilansinmi?")}
-          >
+          <TouchableOpacity style={styles.secondaryBtn} onPress={() => markPaid(selected)}>
             <Text style={styles.secondaryBtnText}>✅ To'lovni qo'lda qabul qildim</Text>
           </TouchableOpacity>
         )}

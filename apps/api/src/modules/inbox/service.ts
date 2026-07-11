@@ -3,12 +3,17 @@ import {
   conversations,
   customerAddresses,
   customers,
+  merchants,
   messages,
+  products,
+  productVariants,
   webhookEvents,
 } from "@savdo/db";
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { formatSom } from "@savdo/shared";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { type AppCtx, publishEvent, QUEUE_OUTBOUND } from "../../context";
 import { type TgMessage, type TgUpdate, tgUpdateSchema } from "../../integrations/telegram/types";
+import type { Storage } from "../../storage";
 import {
   advancePairingOnStart,
   channelRefForSend,
@@ -230,12 +235,152 @@ export async function sendSellerReply(
     { attempts: 5, backoff: { type: "exponential", delay: 1000 } },
   );
 
-  const dto = serializeMessage(message);
+  const dto = serializeMessage(message, ctx.storage);
   await publishEvent(ctx, args.merchantId, {
     type: "message.new",
     payload: { conversationId: conversation.id, message: dto },
   });
   return dto;
+}
+
+/** Telegram caption hard limit; body is truncated before persisting so DB matches the wire. */
+const TG_CAPTION_LIMIT = 1024;
+
+function truncateCaption(text: string): string {
+  return text.length <= TG_CAPTION_LIMIT ? text : `${text.slice(0, TG_CAPTION_LIMIT - 1)}…`;
+}
+
+function composeProductCaption(
+  product: { title: string; description: string | null },
+  variants: { attrs: Record<string, string>; price: bigint }[],
+): string {
+  const lines: string[] = [`🛍 ${product.title}`];
+
+  if (variants.length > 0) {
+    const prices = variants.map((v) => v.price);
+    let min = prices[0] as bigint;
+    let max = prices[0] as bigint;
+    for (const p of prices) {
+      if (p < min) min = p;
+      if (p > max) max = p;
+    }
+    lines.push(min === max ? `💰 ${formatSom(min)}` : `💰 ${formatSom(min)} – ${formatSom(max)}`);
+
+    const withAttrs = variants.filter((v) => Object.keys(v.attrs).length > 0).slice(0, 6);
+    for (const v of withAttrs) {
+      lines.push(`• ${Object.values(v.attrs).join(" / ")} — ${formatSom(v.price)}`);
+    }
+  }
+
+  if (product.description) lines.push("", product.description);
+  return truncateCaption(lines.join("\n"));
+}
+
+/**
+ * Seller shares catalog products into the chat: one outbound message per product —
+ * photo + caption when the product has a photo, plain text otherwise. mediaUrl stores
+ * the object-storage KEY; delivery and serialization resolve it to a public URL.
+ */
+export async function shareProducts(
+  ctx: AppCtx,
+  args: { merchantId: string; userId: string; conversationId: string; productIds: string[] },
+): Promise<Record<string, unknown>[]> {
+  const [conversation] = await ctx.db
+    .select()
+    .from(conversations)
+    .where(
+      and(eq(conversations.id, args.conversationId), eq(conversations.merchantId, args.merchantId)),
+    );
+  if (!conversation) throw new NotFoundError("conversation not found");
+
+  const rows = await ctx.db
+    .select({ product: products, variant: productVariants })
+    .from(products)
+    .leftJoin(productVariants, eq(productVariants.productId, products.id))
+    .where(
+      and(
+        inArray(products.id, args.productIds),
+        eq(products.merchantId, args.merchantId),
+        eq(products.status, "active"),
+      ),
+    );
+
+  const byId = new Map<
+    string,
+    { product: typeof products.$inferSelect; variants: (typeof productVariants.$inferSelect)[] }
+  >();
+  for (const row of rows) {
+    const entry = byId.get(row.product.id) ?? { product: row.product, variants: [] };
+    if (row.variant) entry.variants.push(row.variant);
+    byId.set(row.product.id, entry);
+  }
+  // any requested id missing → cross-tenant, inactive, or unknown; share nothing
+  if (args.productIds.some((id) => !byId.has(id))) {
+    throw new NotFoundError("product not found");
+  }
+
+  const dtos: Record<string, unknown>[] = [];
+  let lastCreatedAt: Date | null = null;
+  for (const productId of args.productIds) {
+    const entry = byId.get(productId);
+    if (!entry) continue; // unreachable — guarded above
+    const caption = composeProductCaption(entry.product, entry.variants);
+    const photoKey = entry.product.photos?.[0] ?? null;
+
+    const [message] = await ctx.db
+      .insert(messages)
+      .values({
+        conversationId: conversation.id,
+        direction: "outbound",
+        kind: photoKey ? "photo" : "text",
+        body: caption,
+        mediaUrl: photoKey,
+        sentBy: args.userId,
+      })
+      .returning();
+    if (!message) throw new Error("message insert failed");
+    lastCreatedAt = message.createdAt;
+
+    await ctx.queues.outbound.add(
+      "send",
+      { messageId: message.id },
+      { attempts: 5, backoff: { type: "exponential", delay: 1000 } },
+    );
+
+    const dto = serializeMessage(message, ctx.storage);
+    await publishEvent(ctx, args.merchantId, {
+      type: "message.new",
+      payload: { conversationId: conversation.id, message: dto },
+    });
+    dtos.push(dto);
+  }
+
+  if (lastCreatedAt) {
+    await ctx.db
+      .update(conversations)
+      .set({ lastMessageAt: lastCreatedAt })
+      .where(eq(conversations.id, conversation.id));
+  }
+  return dtos;
+}
+
+/** Seller shares their transfer card into the chat as a formatted text message. */
+export async function shareCard(
+  ctx: AppCtx,
+  args: { merchantId: string; userId: string; conversationId: string },
+): Promise<Record<string, unknown>> {
+  const [merchant] = await ctx.db.select().from(merchants).where(eq(merchants.id, args.merchantId));
+  if (!merchant?.cardNumber) throw new CardNotSetError("card not configured");
+
+  const grouped = merchant.cardNumber.replace(/(\d{4})(?=\d)/g, "$1 ");
+  const body = [
+    "💳 To'lov uchun karta:",
+    grouped,
+    ...(merchant.cardHolder ? [`Egasi: ${merchant.cardHolder}`] : []),
+    "",
+    "To'lovni amalga oshirgach, shu yerga yozib qoldiring.",
+  ].join("\n");
+  return sendSellerReply(ctx, { ...args, body });
 }
 
 /** Outbound worker body: deliver a persisted outbound message through the channel adapter. */
@@ -249,11 +394,17 @@ export async function deliverOutboundMessage(ctx: AppCtx, messageId: string): Pr
   if (!row) throw new Error(`message ${messageId} not found`);
   if (row.message.externalMessageId) return; // already delivered (retry replay)
 
-  const { externalMessageId } = await ctx.messaging.sendText(
-    channelRefForSend(ctx, row.channel),
-    row.conversation.externalThreadId,
-    row.message.body ?? "",
-  );
+  const ref = channelRefForSend(ctx, row.channel);
+  const threadId = row.conversation.externalThreadId;
+  const { externalMessageId } =
+    row.message.kind === "photo" && row.message.mediaUrl
+      ? await ctx.messaging.sendPhoto(
+          ref,
+          threadId,
+          ctx.storage.publicUrl(row.message.mediaUrl),
+          row.message.body ?? undefined,
+        )
+      : await ctx.messaging.sendText(ref, threadId, row.message.body ?? "");
   await ctx.db.update(messages).set({ externalMessageId }).where(eq(messages.id, messageId));
 }
 
@@ -325,7 +476,7 @@ export async function listMessages(ctx: AppCtx, merchantId: string, conversation
     .from(messages)
     .where(eq(messages.conversationId, conversationId))
     .orderBy(messages.createdAt);
-  return rows.map(serializeMessage);
+  return rows.map((m) => serializeMessage(m, ctx.storage));
 }
 
 export async function markConversationRead(
@@ -354,14 +505,23 @@ export async function markConversationRead(
   }
 }
 
-function serializeMessage(m: typeof messages.$inferSelect): Record<string, unknown> {
+function serializeMessage(
+  m: typeof messages.$inferSelect,
+  storage?: Storage,
+): Record<string, unknown> {
+  // outbound photo mediaUrl holds an object-storage KEY → resolve for the app;
+  // inbound photos hold a Telegram file_id and pass through unchanged
+  const mediaUrl =
+    m.direction === "outbound" && m.kind === "photo" && m.mediaUrl && storage
+      ? storage.publicUrl(m.mediaUrl)
+      : m.mediaUrl;
   return {
     id: m.id,
     conversationId: m.conversationId,
     direction: m.direction,
     kind: m.kind,
     body: m.body,
-    mediaUrl: m.mediaUrl,
+    mediaUrl,
     createdAt: m.createdAt.toISOString(),
   };
 }
@@ -370,5 +530,12 @@ export class NotFoundError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "NotFoundError";
+  }
+}
+
+export class CardNotSetError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CardNotSetError";
   }
 }

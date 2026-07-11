@@ -36,6 +36,14 @@ export function formatUZS(tiyin: Tiyin): string {
   return frac ? `${grouped}.${frac} UZS` : `${grouped} UZS`;
 }
 
+/** Customer-facing Uzbek display, e.g. "1 250 000 so'm". Tiyin fraction only when non-zero. */
+export function formatSom(tiyin: Tiyin): string {
+  const uzs = tiyinToUzsString(tiyin);
+  const [whole = "0", frac] = uzs.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return frac ? `${grouped}.${frac} so'm` : `${grouped} so'm`;
+}
+
 export function multiplyQty(unitPrice: Tiyin, quantity: number): Tiyin {
   if (!Number.isInteger(quantity) || quantity < 0) {
     throw new MoneyError(`Invalid quantity: ${quantity}`);

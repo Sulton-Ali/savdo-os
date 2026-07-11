@@ -22,6 +22,9 @@ export const merchants = pgTable("merchants", {
   warehouseAddress: text("warehouse_address"),
   warehouseLat: doublePrecision("warehouse_lat"),
   warehouseLng: doublePrecision("warehouse_lng"),
+  // transfer card the seller shares with customers in chat — intentionally plain text
+  cardNumber: text("card_number"),
+  cardHolder: text("card_holder"),
   defaultLocale: text("default_locale").notNull().default("uz"),
   status: text("status", { enum: ["active", "suspended"] })
     .notNull()
