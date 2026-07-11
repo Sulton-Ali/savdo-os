@@ -5,6 +5,21 @@ and require owner review.
 
 ## Unreleased
 
+### Docs — STATUS.md handoff for next session (2026-07-11)
+- New [docs/STATUS.md](docs/STATUS.md): what works, staging topology, smoke results, open
+  gaps, next slice (Expo push), mobile Expo Go notes. Linked from docs README, ROADMAP
+  header, and `CLAUDE.md`.
+
+### Ops — M5 staging smoke verified; next = Expo push (2026-07-11)
+- Live staging `https://savdo.sjalolov.dev/health` OK; compose stack healthy; LE cert issued.
+- Self-serve clothing seller **Libos Boutique** registered; Mode A connected (`@test_jsa_bot`,
+  webhook `…/webhooks/telegram/1035091509`); catalog (ko'ylak + shim); inbound webhook →
+  inbox; draft order → MockPay paid → MockYandex `dispatched` (courier Rustam T.).
+- Known gap: outbound Telegram to synthetic chat_id returns `chat not found` — confirm with
+  a real phone message to `@test_jsa_bot`. Bot token was pasted in chat; rotate via BotFather
+  after demo if this channel stays on staging.
+- **Next engineering slice chosen:** Expo push notifications (EAS + public API).
+
 ### Tooling — CI: seed DB before tests (2026-07-11)
 - GitHub Actions CI failed with `seed the database first` / missing `mock-bot-001` because
   migrate ran but seed did not. `bun run db:seed` added after migrate in

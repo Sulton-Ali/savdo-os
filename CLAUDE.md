@@ -2,8 +2,10 @@
 
 Social-commerce CRM/order/delivery platform for Uzbekistan sellers. All code is written by
 AI agents; the owner reviews and approves but writes no code. The operating contract is
-`docs/AI-AGENT-SDLC.md` — read it before non-trivial work. Architecture: `docs/ARCHITECTURE.md`.
-Data model: `docs/DATA-MODEL.md`. Decisions: `docs/DECISIONS.md` (ADRs).
+`docs/AI-AGENT-SDLC.md` — read it before non-trivial work. **Current handoff:**
+`docs/STATUS.md` (read first in a new session). Architecture: `docs/ARCHITECTURE.md`.
+Data model: `docs/DATA-MODEL.md`. Decisions: `docs/DECISIONS.md` (ADRs). Roadmap:
+`docs/ROADMAP.md`.
 
 ## Commands
 

@@ -11,6 +11,7 @@ a hierarchy of AI agents. See [AI-AGENT-SDLC.md](./AI-AGENT-SDLC.md).
 
 | Document | Purpose |
 |---|---|
+| [STATUS.md](./STATUS.md) | **Current handoff** — what works, staging smoke, next slice (read first) |
 | [ROADMAP.md](./ROADMAP.md) | Master development roadmap: phases, milestones, deliverables, parallel business tracks |
 | [AI-AGENT-SDLC.md](./AI-AGENT-SDLC.md) | The agent org chart, model assignments, per-feature workflow, quality gates |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | System architecture, tech stack decisions, monorepo layout |
@@ -27,12 +28,7 @@ a hierarchy of AI agents. See [AI-AGENT-SDLC.md](./AI-AGENT-SDLC.md).
 
 ## Current development status (2026-07-11)
 
-**Shipped on `main`:** M0–M4.1 + **M5** (staging Docker/Caddy/deploy workflow, self-serve
-registration, Mode A own-bot + Mode B Telegram Business connect, credential encryption).
-HEAD tip after Actions bump: see git log / [ROADMAP.md](./ROADMAP.md) status header.
+See **[STATUS.md](./STATUS.md)** for the full handoff (staging smoke, gaps, next slice).
 
-**Owner checklist (live staging):** Hetzner + DNS + `/opt/savdoos/.env` + GitHub `STAGING_*`
-secrets → green Deploy → `https://savdo.sjalolov.dev/health`. Runbook: [infra/README.md](../infra/README.md).
-
-**Next code (pick one when staging is up):** Expo push (EAS), catalog edit/delete + low-stock,
-Phase 6 hardening, or Phase 5 Instagram when Meta allows. Real Payme/Yandex stay business-gated.
+**Short:** M0–M5 on `main`; staging `https://savdo.sjalolov.dev` healthy and smoke-verified;
+**next code = Expo push notifications.** Runbook: [infra/README.md](../infra/README.md).

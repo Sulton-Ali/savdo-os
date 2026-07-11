@@ -6,18 +6,13 @@
 > **bottleneck is owner review/approval time (~10–15 hrs/week)** plus external parties
 > (payment providers, Yandex, Meta). Durations are estimates, not commitments.
 
-> **Current status (2026-07-11):** milestone **M5 code shipped and pushed to `main`**
-> (`12a4ea8`). M0–M4.1 + M5 (staging infra, deploy-on-push, self-serve register, Mode A/B
-> Telegram connect) are in the repo. Local stack works against mock Payme/Yandex/Telegram.
+> **Current status (2026-07-11):** milestone **M5 live on staging.** Full handoff:
+> [STATUS.md](./STATUS.md). Smoke-verified Libos Boutique loop on
+> `https://savdo.sjalolov.dev` (register → Mode A `@test_jsa_bot` → MockPay → MockYandex).
 >
-> **Owner ops in progress (blocks live staging demo):** Hetzner VPS bootstrap, DNS
-> `savdo.sjalolov.dev`, `/opt/savdoos/.env`, GitHub repo secrets `STAGING_*`, confirm
-> Actions Deploy + `GET /health`. See [infra/README.md](../infra/README.md).
->
-> **Next engineering (after staging is healthy):** Phase 5 (Instagram) is gated on Meta;
-> natural next code slices are Expo push notifications (needs EAS + public API), product
-> edit/delete / low-stock UI, or Phase 6 hardening. Business track still owns Payme/Click
-> and Yandex contracts. **ADR-007 accepted.**
+> **Next engineering:** **Expo push notifications** (EAS + public API). Alternatives:
+> catalog edit/delete + low-stock, Phase 6 hardening. Phase 5 Instagram gated on Meta.
+> Business track: Payme/Click + Yandex contracts. **ADR-007 accepted.**
 
 ---
 
@@ -205,7 +200,8 @@ forward from the post-MVP backlog by owner decision (2026-07-11); **subscription
 stays deferred**. Design record: ADR-007 (accepted).
 
 **Code status:** Workstreams A + B complete and on `origin/main`. **Live exit criteria**
-(register against `https://savdo.sjalolov.dev` …) still pending owner VPS/DNS/first deploy.
+smoke-checked 2026-07-11 against `https://savdo.sjalolov.dev` (register → Mode A → order →
+MockPay → MockYandex). Real-phone outbound reply still owner-confirmed.
 
 ### Workstream A — Staging infrastructure (closes the Phase 0 leftover)
 
@@ -312,7 +308,7 @@ manual work.
 | 2     | Inventory & orders          | ✅ done (M2/M2.5)                           | —                                   |
 | 3     | Payments                    | ✅ mock done (M3/M3.1) — real provider gated | **Payme/Click/aggregator contract** |
 | 4     | Yandex Delivery             | ✅ mock done (M4) — real client gated       | **Yandex corporate account**        |
-| M5    | Staging + self-serve onboarding | ✅ code on `main` — live staging pending | Domain DNS + VPS (owner)            |
+| M5    | Staging + self-serve onboarding | ✅ live staging smoke-checked           | Real-phone outbound (owner)         |
 | 5     | Instagram unified inbox     | not started                                 | **Meta App Review**                 |
 | 6     | Pilot & hardening           | not started                                 | Pilot merchant commitment           |
 

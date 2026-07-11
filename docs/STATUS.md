@@ -1,0 +1,134 @@
+# SavdoOS — Current Status
+
+> **As of 2026-07-11.** Read this first in a new agent session, then
+> [ROADMAP.md](./ROADMAP.md) / [ARCHITECTURE.md](./ARCHITECTURE.md) as needed.
+> Ops runbook: [infra/README.md](../infra/README.md).
+
+---
+
+## Verdict
+
+**M5 is live on staging.** Code for M0–M4.1 + M5 is on `main`. Deploy-on-push builds the
+API image to GHCR, SSHes to the Hetzner VPS, migrates, and restarts. A clothing-seller smoke
+loop (register → Mode A Telegram bot → inbound message → draft order → MockPay → MockYandex
+dispatch) completed against `https://savdo.sjalolov.dev`.
+
+**Next engineering slice:** Expo push notifications (EAS project + device tokens + API send
+on new message / payment). Staging HTTPS was the blocker; it is gone.
+
+---
+
+## What works
+
+| Area | Status |
+|------|--------|
+| Local stack (`docker compose` + `bun run dev`) | Works (mock Telegram / MockPay / MockYandex) |
+| CI (typecheck, lint, tests, migrate+seed) | On `main` |
+| Staging health | `GET https://savdo.sjalolov.dev/health` → `{ ok, service: savdoos-api }` |
+| Staging TLS | Caddy + Let's Encrypt for `savdo.sjalolov.dev` |
+| Deploy | Push to `main` → [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) |
+| Self-serve register | `POST /auth/register` + Expo `RegisterScreen` |
+| Mode A (own bot) | API + Settings UI; smoke-connected `@test_jsa_bot` |
+| Mode B (Business) | API + Settings pairing UI; needs Premium account to verify live |
+| Inbox / reply | Inbound webhook → conversation; outbound works for real chats |
+| Catalog / stock ledger | Create products + variants; stock movements |
+| Orders | Draft → invoice → paid → dispatched (mocks) |
+| MockPay on staging | `NODE_ENV=production` + `MOCKPAY_ENABLED=true` |
+| Credential encryption | AES-256-GCM; `ENCRYPTION_KEY` set on VPS |
+
+---
+
+## Staging topology (ADR-007)
+
+- **Host:** Hetzner VPS (`savdo` SSH alias → `178.104.91.206`), `/opt/savdoos`
+- **Compose:** api (+ workers), postgres, redis, minio, caddy — [`infra/compose.staging.yml`](../infra/compose.staging.yml)
+- **Public URL:** `https://savdo.sjalolov.dev` (media at `/media/*`)
+- **Secrets:** owner-managed `/opt/savdoos/.env`; GitHub `STAGING_HOST` / `STAGING_SSH_USER` / `STAGING_SSH_KEY`
+- **Image:** `ghcr.io/sulton-ali/savdo-os-api:<sha>`
+
+---
+
+## Smoke check (2026-07-11)
+
+Performed against live staging (not only local mocks):
+
+1. Health + compose `ps` (all healthy) + critical `.env` keys present
+2. Registered clothing seller **Libos Boutique** (self-serve)
+3. Connected Mode A bot `@test_jsa_bot` → webhook
+   `https://savdo.sjalolov.dev/webhooks/telegram/<bot_id>`
+4. Catalog: ayollar ko'ylagi + erkaklar shim
+5. Injected inbound customer message + location pin → inbox
+6. Draft order (ko'ylak M) → MockPay checkout → order `paid`
+7. MockYandex quote + dispatch → order `dispatched`, courier assigned, tracking URL in thread
+
+**Not fully closed:** outbound Telegram to a *synthetic* `chat_id` correctly fails
+(`chat not found`). Owner should send one real message to `@test_jsa_bot` from a phone,
+then reply from the app, to confirm live outbound.
+
+---
+
+## Mobile app notes
+
+- Seller UI is **Expo Go + Metro** only — no EAS / store build yet (that lands with push work).
+- Mode A / Mode B Settings UI shipped in M5 (`SettingsScreen`: “O'z botini ulash”).
+  Phones that still show the old Settings need a Metro reload against current `main`.
+- Login screen has a **Server** field. For staging use `https://savdo.sjalolov.dev`
+  (default is LAN `:3100` for local dev).
+- Bot connect UI: Sozlamalar → “O'z botini ulash (Mode A)” — paste BotFather token.
+
+---
+
+## Open gaps (do not confuse with “broken staging”)
+
+| Gap | Notes |
+|-----|--------|
+| Expo push notifications | **Next slice** — needs EAS + public API |
+| Product edit / delete + low-stock UI | Open since M2 |
+| Real Payme / Click | Business-track contract |
+| Real Yandex Delivery client | Business-track corporate account |
+| Instagram / Phase 5 | Meta App Review |
+| SMS OTP on register | Deferred; seam documented |
+| Subscription billing | Deferred post-MVP |
+| Per-merchant Yandex credentials | Deferred |
+| Known: re-tap invoice | Silently reuses pending invoice (CHANGELOG) |
+| Known: `bun run simulate` | Does not load root `.env` unless exported |
+
+Protected-path M5 diffs (auth/register, webhooks, `MOCKPAY_ENABLED`) were owner-reviewed
+and merged; see CHANGELOG ⚠ entries.
+
+---
+
+## Next session — start here
+
+1. **Implement Expo push** (preferred): EAS project, register device push token with API,
+   send on inbound message + payment confirmed; document owner EAS credentials in runbook
+   (not in git).
+2. Or pick catalog polish / Phase 6 hardening if push is blocked on EAS account setup.
+3. Owner parallel: real message to `@test_jsa_bot`; Payme/Click + Yandex applications;
+   rotate any bot token that was pasted into chat.
+
+Do **not** start Instagram until Meta progress exists.
+
+---
+
+## Quick commands
+
+```bash
+# local
+docker compose up -d
+bun install && bun run db:migrate && bun run db:seed
+bun run dev          # API + workers + telegram-mock
+bun run simulate     # fake customer CLI
+
+# staging checks
+curl -fsS https://savdo.sjalolov.dev/health
+ssh savdo 'cd /opt/savdoos && docker compose -f compose.staging.yml ps'
+
+# mobile against staging
+cd apps/mobile && bun start
+# Login → Server: https://savdo.sjalolov.dev
+```
+
+Demo merchant (local seed only): `+998901234567` / `demo1234`.
+Staging Libos Boutique was created during smoke — use register or the owner’s saved login;
+do not commit passwords or bot tokens.
