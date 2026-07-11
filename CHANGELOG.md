@@ -5,11 +5,21 @@ and require owner review.
 
 ## Unreleased
 
+### Docs — mark M5 shipped; handoff status for next session (2026-07-11)
+- ROADMAP / docs README: M5 code on `origin/main`; owner ops = live staging; ADR-007
+  **accepted**; next engineering options listed for a fresh chat.
+
+### Tooling — bump GitHub Actions to current majors (2026-07-11)
+- `actions/checkout@v7`, `docker/login-action@v4`, `docker/build-push-action@v7`,
+  `docker/setup-buildx-action@v4` in CI + Deploy workflows.
+
 ### M5 — self-serve onboarding: register + Mode A/B Telegram connect (2026-07-11) ⚠ auth/webhooks
-- AES-256-GCM credential encryption (`apps/api/src/crypto/credentials.ts`); `ENCRYPTION_KEY`
-  required in production; per-channel `channels.webhook_secret` with constant-time verify
-  (global `TELEGRAM_WEBHOOK_SECRET` remains mock/legacy fallback). Migration `0002_next_mattie_franklin`
-  adds `webhook_secret`, `channel_pairings`, global `merchant_users.phone` uniqueness.
+- Owner reviewed CHANGELOG and merged to `main`. AES-256-GCM credential encryption
+  (`apps/api/src/crypto/credentials.ts`); `ENCRYPTION_KEY` required in production;
+  per-channel `channels.webhook_secret` with constant-time verify (global
+  `TELEGRAM_WEBHOOK_SECRET` remains mock/legacy fallback). Migration
+  `0002_next_mattie_franklin` adds `webhook_secret`, `channel_pairings`, global
+  `merchant_users.phone` uniqueness.
 - ⚠ `POST /auth/register` (phone + password + shop name; OTP seam documented; Redis rate
   limit 10/h/IP) + Expo `RegisterScreen`. Protected-path: auth.
 - ⚠ Mode A: `POST /channels/telegram/bot` — BotFather token → `getMe` → encrypt →

@@ -24,3 +24,15 @@ a hierarchy of AI agents. See [AI-AGENT-SDLC.md](./AI-AGENT-SDLC.md).
 2. **Backend stack:** Bun + Fastify + Drizzle ORM + PostgreSQL + Redis.
 3. **Seller UI:** Expo (React Native) mobile app with local-first SQLite from the start.
 4. **Delivery model:** part-time human oversight; AI agents perform 100% of implementation.
+
+## Current development status (2026-07-11)
+
+**Shipped on `main`:** M0–M4.1 + **M5** (staging Docker/Caddy/deploy workflow, self-serve
+registration, Mode A own-bot + Mode B Telegram Business connect, credential encryption).
+HEAD tip after Actions bump: see git log / [ROADMAP.md](./ROADMAP.md) status header.
+
+**Owner checklist (live staging):** Hetzner + DNS + `/opt/savdoos/.env` + GitHub `STAGING_*`
+secrets → green Deploy → `https://savdo.sjalolov.dev/health`. Runbook: [infra/README.md](../infra/README.md).
+
+**Next code (pick one when staging is up):** Expo push (EAS), catalog edit/delete + low-stock,
+Phase 6 hardening, or Phase 5 Instagram when Meta allows. Real Payme/Yandex stay business-gated.

@@ -6,11 +6,18 @@
 > **bottleneck is owner review/approval time (~10–15 hrs/week)** plus external parties
 > (payment providers, Yandex, Meta). Durations are estimates, not commitments.
 
-> **Current status (2026-07-11):** milestone **M5** code complete (staging infra + self-serve
-> onboarding). Working today (local, against mock providers): Telegram inbox end-to-end,
-> catalog + stock ledger, draft orders from chat, mock payment engine, mock Yandex,
-> Expo app with registration + Mode A/B Telegram connect. **Owner ops remaining:** push
-> `main`, provision Hetzner + DNS, set staging secrets, accept ADR-007.
+> **Current status (2026-07-11):** milestone **M5 code shipped and pushed to `main`**
+> (`12a4ea8`). M0–M4.1 + M5 (staging infra, deploy-on-push, self-serve register, Mode A/B
+> Telegram connect) are in the repo. Local stack works against mock Payme/Yandex/Telegram.
+>
+> **Owner ops in progress (blocks live staging demo):** Hetzner VPS bootstrap, DNS
+> `savdo.sjalolov.dev`, `/opt/savdoos/.env`, GitHub repo secrets `STAGING_*`, confirm
+> Actions Deploy + `GET /health`. See [infra/README.md](../infra/README.md).
+>
+> **Next engineering (after staging is healthy):** Phase 5 (Instagram) is gated on Meta;
+> natural next code slices are Expo push notifications (needs EAS + public API), product
+> edit/delete / low-stock UI, or Phase 6 hardening. Business track still owns Payme/Click
+> and Yandex contracts. **ADR-007 accepted.**
 
 ---
 
@@ -189,13 +196,16 @@ or one real delivery in Tashkent) → tracking URL lands in the customer's chat.
 
 ---
 
-## M5 — Staging Deployment + Self-Serve SaaS Onboarding (current — added 2026-07-11)
+## M5 — Staging Deployment + Self-Serve SaaS Onboarding (shipped code 2026-07-11)
 
 **Goal:** SavdoOS becomes a self-serve multi-seller platform on a public staging server:
 a seller registers in the app, connects their own Telegram bot **or** their Telegram
 Business account, fills their catalog, and starts selling — no manual seeding. Pulled
 forward from the post-MVP backlog by owner decision (2026-07-11); **subscription billing
-stays deferred**. Design record: ADR-007.
+stays deferred**. Design record: ADR-007 (accepted).
+
+**Code status:** Workstreams A + B complete and on `origin/main`. **Live exit criteria**
+(register against `https://savdo.sjalolov.dev` …) still pending owner VPS/DNS/first deploy.
 
 ### Workstream A — Staging infrastructure (closes the Phase 0 leftover)
 
@@ -295,16 +305,16 @@ manual work.
 
 ## Timeline summary
 
-| Phase | Focus                       | Status (2026-07-11)                       | Hard external dependency            |
-| ----- | --------------------------- | ----------------------------------------- | ----------------------------------- |
-| 0     | Foundations & agent ops     | ✅ done (M0) — staging closes in M5        | —                                   |
-| 1     | Telegram walking skeleton   | ✅ done (M1) — push notifications open     | Public HTTPS endpoint               |
-| 2     | Inventory & orders          | ✅ done (M2/M2.5)                          | —                                   |
+| Phase | Focus                       | Status (2026-07-11)                         | Hard external dependency            |
+| ----- | --------------------------- | ------------------------------------------- | ----------------------------------- |
+| 0     | Foundations & agent ops     | ✅ done (M0); staging infra in M5           | —                                   |
+| 1     | Telegram walking skeleton   | ✅ done (M1) — push notifications open      | Staging HTTPS (owner ops)           |
+| 2     | Inventory & orders          | ✅ done (M2/M2.5)                           | —                                   |
 | 3     | Payments                    | ✅ mock done (M3/M3.1) — real provider gated | **Payme/Click/aggregator contract** |
-| 4     | Yandex Delivery             | ✅ mock done (M4) — real client gated      | **Yandex corporate account**        |
-| M5    | Staging + self-serve onboarding | ✅ code done — owner VPS/DNS pending     | Domain DNS (owner)                  |
-| 5     | Instagram unified inbox     | not started                               | **Meta App Review**                 |
-| 6     | Pilot & hardening           | not started                               | Pilot merchant commitment           |
+| 4     | Yandex Delivery             | ✅ mock done (M4) — real client gated       | **Yandex corporate account**        |
+| M5    | Staging + self-serve onboarding | ✅ code on `main` — live staging pending | Domain DNS + VPS (owner)            |
+| 5     | Instagram unified inbox     | not started                                 | **Meta App Review**                 |
+| 6     | Pilot & hardening           | not started                                 | Pilot merchant commitment           |
 
 **Risk register (top 5)**
 

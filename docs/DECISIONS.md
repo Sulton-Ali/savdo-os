@@ -51,7 +51,7 @@ well-specified routine tasks. Owner writes no code; owner merge required on prot
 (money/auth/webhook) paths. Full operating model: AI-AGENT-SDLC.md.
 
 ## ADR-007 — Staging topology, per-channel webhook secrets, and platform-bot pairing (M5)
-**Date:** 2026-07-11 · **Status:** proposed (owner accepts on M5 merge)
+**Date:** 2026-07-11 · **Status:** accepted · **Decided by:** owner (CHANGELOG + M5 merge 2026-07-11)
 
 **Context.** Owner decision (2026-07-11): pull self-serve merchant onboarding forward from
 the post-MVP backlog — sellers register themselves and connect their own Telegram bot or
