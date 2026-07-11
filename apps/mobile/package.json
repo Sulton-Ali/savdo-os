@@ -18,6 +18,7 @@
     "react-native-screens": "4.25.2"
   },
   "devDependencies": {
+    "@expo/ngrok": "^4.1.0",
     "@types/react": "~19.2.2",
     "typescript": "~6.0.3"
   },
