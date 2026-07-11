@@ -8,10 +8,10 @@
 
 ## Verdict
 
-**M5 is live on staging.** Code for M0–M4.1 + M5 is on `main`. Deploy-on-push builds the
-API image to GHCR, SSHes to the Hetzner VPS, migrates, and restarts. A clothing-seller smoke
-loop (register → Mode A Telegram bot → inbound message → draft order → MockPay → MockYandex
-dispatch) completed against `https://savdo.sjalolov.dev`.
+**M6 is live on staging; M7 (catalog edit/archive + low-stock) is on local `main`.**
+Code for M0–M4.1 + M5 + M6 is on `origin/main`; the M6 deploy was verified 2026-07-11
+(share-products route answers 401 unauthenticated, health OK). M7 adds product/variant
+edit, archive-instead-of-delete, and configurable low-stock indicators — push it to deploy.
 
 **Next engineering slice:** Expo push notifications (EAS project + device tokens + API send
 on new message / payment). Staging HTTPS was the blocker; it is gone.
@@ -31,7 +31,8 @@ on new message / payment). Staging HTTPS was the blocker; it is gone.
 | Mode A (own bot) | API + Settings UI; smoke-connected `@test_jsa_bot` |
 | Mode B (Business) | API + Settings pairing UI; needs Premium account to verify live |
 | Inbox / reply | Inbound webhook → conversation; outbound works for real chats |
-| Catalog / stock ledger | Create products + variants; stock movements |
+| Catalog / stock ledger | Create/edit/archive products + variants; stock movements; low-stock flags (M7) |
+| Chat commerce (M6) | Share products/card into chat; mark-paid method — live on staging |
 | Orders | Draft → invoice → paid → dispatched (mocks) |
 | MockPay on staging | `NODE_ENV=production` + `MOCKPAY_ENABLED=true` |
 | Credential encryption | AES-256-GCM; `ENCRYPTION_KEY` set on VPS |
@@ -83,7 +84,9 @@ then reply from the app, to confirm live outbound.
 | Gap | Notes |
 |-----|--------|
 | Expo push notifications | **Next slice** — needs EAS + public API |
-| Product edit / delete + low-stock UI | Open since M2 |
+| M6 + M7 Expo UI on a device | Code shipped; reload Metro on current `main` and walk through on a phone |
+| Product photo cleanup | Removing a photo orphans the MinIO object (M7 known issue) |
+| Product un-archive | Archive is one-way for now (no restore endpoint) |
 | Real Payme / Click | Business-track contract |
 | Real Yandex Delivery client | Business-track corporate account |
 | Instagram / Phase 5 | Meta App Review |

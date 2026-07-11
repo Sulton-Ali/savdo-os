@@ -5,6 +5,37 @@ and require owner review.
 
 ## Unreleased
 
+### M7 — catalog: product edit/archive + low-stock indicators (2026-07-11)
+- **Edit**: `PATCH /products/:id` (title/description), `PATCH /variants/:id`
+  (sku/attrs/price/lowStockThreshold, 409 `sku_already_exists`), `POST
+  /products/:id/variants` (add variant; initial qty via the stock ledger),
+  `DELETE /products/:id/photos/:index` (removes the key from `products.photos`).
+- **Archive, not delete** (`order_items`/`stock_movements` FK the variants):
+  `DELETE /products/:id` archives the product **and its active variants**;
+  `DELETE /variants/:id` archives one variant. Guards: 409 `has_reserved_stock`
+  (open draft/awaiting-payment orders), 409 `last_active_variant`; replays are
+  idempotent no-ops. New `product_variants.status` + partial unique
+  `product_variants_merchant_sku_uq WHERE status='active'` (archived SKUs are
+  reusable) — migration `0004_grey_maestro`.
+- **Low stock**: `product_variants.low_stock_threshold` (default 2, `0` =
+  disabled); `lowStock` computed server-side in the variant DTO. Mobile drops
+  the hardcoded `<= 2` and shows a card-level "Kam qoldi" badge.
+- **Active-only filters** added to `GET /products` variant join, draft-order
+  variant lookup (`orders/service.ts`, 2-line read filter — archived variants
+  can no longer be reserved), and `shareProducts` join.
+- **Mobile**: Catalog tab becomes a stack; tapping a card opens the new
+  ProductEditScreen (edit fields, add variant, photo add/remove, archive flows
+  with destructive confirms and mapped 409 messages in Uzbek).
+- Fix: sku-conflict detection walks `err.cause` — drizzle 0.44 wraps the
+  PostgresError, so the old `String(err)` match silently 500'd on duplicates.
+- Tests: `catalog.test.ts` (17) — edit/archive guards, partial sku index,
+  ledger invariant on add-variant, tenant 404s, photo removal.
+- Known issues: photo removal orphans the MinIO object (no `Storage.delete`
+  yet); archive is one-way (no restore endpoint); integration tests race a
+  running `bun run dev` outbound worker on the shared local stack — stop dev
+  before `bun test` (an orphaned `bun run --watch` child can survive Ctrl-C;
+  check `lsof -iTCP:3100`).
+
 ### M6 — chat commerce: share products / share card / mark-paid method (2026-07-11)
 - **Share products into chat**: `POST /conversations/:id/share-products` (1–10 ids,
   merchant-scoped, active only) — one outbound message per product, photo + caption via new

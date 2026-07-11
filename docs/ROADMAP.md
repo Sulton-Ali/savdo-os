@@ -6,12 +6,11 @@
 > **bottleneck is owner review/approval time (~10–15 hrs/week)** plus external parties
 > (payment providers, Yandex, Meta). Durations are estimates, not commitments.
 
-> **Current status (2026-07-11):** milestone **M5 live on staging.** Full handoff:
-> [STATUS.md](./STATUS.md). Smoke-verified Libos Boutique loop on
-> `https://savdo.sjalolov.dev` (register → Mode A `@test_jsa_bot` → MockPay → MockYandex).
+> **Current status (2026-07-11):** **M6 (chat commerce) live on staging; M7 (catalog
+> edit/archive + low-stock) on local `main`.** Full handoff: [STATUS.md](./STATUS.md).
 >
-> **Next engineering:** **Expo push notifications** (EAS + public API). Alternatives:
-> catalog edit/delete + low-stock, Phase 6 hardening. Phase 5 Instagram gated on Meta.
+> **Next engineering:** **Expo push notifications** (EAS + public API). Alternative:
+> Phase 6 hardening. Phase 5 Instagram gated on Meta.
 > Business track: Payme/Click + Yandex contracts. **ADR-007 accepted.**
 
 ---
@@ -124,8 +123,8 @@ phone within seconds → seller replies from SavdoOS → customer receives it.
 - [x] Customer profile enrichment: delivery address capture (text + Telegram location pin →
       lat/long), lifetime order value rollup. *(M2)*
 - [x] Inventory UI in Expo app: product list, quick add with photo, variant editor;
-      offline-capable reads. *(M2 — low-stock indicators still open; product edit/delete
-      still open, noted for a later milestone)*
+      offline-capable reads. *(M2; product edit/archive + configurable low-stock
+      indicators closed in M7, 2026-07-11)*
 
 **Exit criteria (demo):** Seller creates a product with photo and variants, opens a customer
 chat, assembles a 2-item draft order; stock shows reserved quantities; cancelling releases them.
