@@ -5,6 +5,11 @@ and require owner review.
 
 ## Unreleased
 
+### Tooling — CI: seed DB before tests (2026-07-11)
+- GitHub Actions CI failed with `seed the database first` / missing `mock-bot-001` because
+  migrate ran but seed did not. `bun run db:seed` added after migrate in
+  `.github/workflows/ci.yml`.
+
 ### Docs — mark M5 shipped; handoff status for next session (2026-07-11)
 - ROADMAP / docs README: M5 code on `origin/main`; owner ops = live staging; ADR-007
   **accepted**; next engineering options listed for a fresh chat.

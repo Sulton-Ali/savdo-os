@@ -39,4 +39,6 @@ jobs:
           bun run db:generate
           git diff --exit-code packages/db/drizzle
       - run: bun run db:migrate
+      # Integration tests expect the demo merchant + mock-bot-001 channel (packages/db seed).
+      - run: bun run db:seed
       - run: bun test
