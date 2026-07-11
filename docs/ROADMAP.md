@@ -6,12 +6,12 @@
 > **bottleneck is owner review/approval time (~10–15 hrs/week)** plus external parties
 > (payment providers, Yandex, Meta). Durations are estimates, not commitments.
 
-> **Current status (2026-07-11):** **M6 (chat commerce) live on staging; M7 (catalog
-> edit/archive + low-stock) on local `main`.** Full handoff: [STATUS.md](./STATUS.md).
+> **Current status (2026-07-12):** **M6 (chat commerce) + M7 (catalog edit/archive +
+> low-stock) live on staging**, deploys verified. Full handoff: [STATUS.md](./STATUS.md).
 >
-> **Next engineering:** **Expo push notifications** (EAS + public API). Alternative:
-> Phase 6 hardening. Phase 5 Instagram gated on Meta.
-> Business track: Payme/Click + Yandex contracts. **ADR-007 accepted.**
+> **Next engineering:** **Expo push notifications** (EAS + public API; needs owner Expo
+> account + first EAS dev build). Alternative: Phase 6 hardening. Phase 5 Instagram gated
+> on Meta. Business track: Payme/Click + Yandex contracts. **ADR-007 accepted.**
 
 ---
 

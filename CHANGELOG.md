@@ -5,6 +5,15 @@ and require owner review.
 
 ## Unreleased
 
+### Ops — M6 + M7 deployed to staging and verified (2026-07-12)
+- M6 (`b76f485`) and M7 (`982e52b`…`eb4f071`) pushed; deploy-on-push completed for both.
+- Verified live: new routes answer 401 unauthenticated (share-products for M6,
+  `PATCH /products/:id` for M7) instead of 404; `/health` stayed 200 through the container
+  swap; migration `0004` confirmed on the staging DB (variant `status` +
+  `low_stock_threshold` columns, partial unique SKU index `WHERE status='active'`).
+- Note: no `gh` CLI on the dev machine — deploys are verified by polling the staging
+  routes directly.
+
 ### M7 — catalog: product edit/archive + low-stock indicators (2026-07-11)
 - **Edit**: `PATCH /products/:id` (title/description), `PATCH /variants/:id`
   (sku/attrs/price/lowStockThreshold, 409 `sku_already_exists`), `POST

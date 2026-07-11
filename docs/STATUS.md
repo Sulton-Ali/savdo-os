@@ -1,6 +1,6 @@
 # SavdoOS — Current Status
 
-> **As of 2026-07-11.** Read this first in a new agent session, then
+> **As of 2026-07-12.** Read this first in a new agent session, then
 > [ROADMAP.md](./ROADMAP.md) / [ARCHITECTURE.md](./ARCHITECTURE.md) as needed.
 > Ops runbook: [infra/README.md](../infra/README.md).
 
@@ -8,10 +8,11 @@
 
 ## Verdict
 
-**M6 is live on staging; M7 (catalog edit/archive + low-stock) is on local `main`.**
-Code for M0–M4.1 + M5 + M6 is on `origin/main`; the M6 deploy was verified 2026-07-11
-(share-products route answers 401 unauthenticated, health OK). M7 adds product/variant
-edit, archive-instead-of-delete, and configurable low-stock indicators — push it to deploy.
+**M6 + M7 are live on staging.** Everything through M7 (catalog edit/archive + low-stock)
+is on `origin/main` and deployed. Both deploys verified against the live server
+(2026-07-11/12): new routes answer 401 unauthenticated (not 404), health stayed OK through
+the swap, and migration `0004` (variant `status`, `low_stock_threshold`, partial unique SKU
+index) is applied on the staging database.
 
 **Next engineering slice:** Expo push notifications (EAS project + device tokens + API send
 on new message / payment). Staging HTTPS was the blocker; it is gone.
@@ -31,7 +32,7 @@ on new message / payment). Staging HTTPS was the blocker; it is gone.
 | Mode A (own bot) | API + Settings UI; smoke-connected `@test_jsa_bot` |
 | Mode B (Business) | API + Settings pairing UI; needs Premium account to verify live |
 | Inbox / reply | Inbound webhook → conversation; outbound works for real chats |
-| Catalog / stock ledger | Create/edit/archive products + variants; stock movements; low-stock flags (M7) |
+| Catalog / stock ledger | Create/edit/archive products + variants; stock movements; low-stock flags — live on staging (M7) |
 | Chat commerce (M6) | Share products/card into chat; mark-paid method — live on staging |
 | Orders | Draft → invoice → paid → dispatched (mocks) |
 | MockPay on staging | `NODE_ENV=production` + `MOCKPAY_ENABLED=true` |
@@ -105,12 +106,20 @@ and merged; see CHANGELOG ⚠ entries.
 
 1. **Implement Expo push** (preferred): EAS project, register device push token with API,
    send on inbound message + payment confirmed; document owner EAS credentials in runbook
-   (not in git).
-2. Or pick catalog polish / Phase 6 hardening if push is blocked on EAS account setup.
-3. Owner parallel: real message to `@test_jsa_bot`; Payme/Click + Yandex applications;
-   rotate any bot token that was pasted into chat.
+   (not in git). **Blocked on owner creating an Expo account / EAS project first** — and
+   Expo Go no longer supports remote push (SDK 53+), so this slice includes the first
+   EAS dev build.
+2. Or pick Phase 6 hardening (observability, tenant-scoping audit, rate limiting,
+   backup/restore drill) if push is blocked on EAS account setup.
+3. Owner parallel: walk through M6 + M7 UI on a real phone (Metro reload against current
+   `main`, Server = staging); send a real message to `@test_jsa_bot` and reply from the
+   app; Payme/Click + Yandex applications; rotate any bot token that was pasted into chat.
 
 Do **not** start Instagram until Meta progress exists.
+
+Dev gotcha: stop `bun run dev` before `bun test` — its outbound worker races the
+integration tests on the shared local stack (an orphaned `bun run --watch` child can
+survive Ctrl-C; check `lsof -iTCP:3100`).
 
 ---
 
