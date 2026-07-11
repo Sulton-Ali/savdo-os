@@ -6,6 +6,13 @@
 > **bottleneck is owner review/approval time (~10–15 hrs/week)** plus external parties
 > (payment providers, Yandex, Meta). Durations are estimates, not commitments.
 
+> **Current status (2026-07-11):** milestone **M4.1** shipped. Working today (local, against
+> mock providers): Telegram inbox end-to-end (mock Telegram + real-Telegram tested once),
+> catalog + stock ledger, draft orders from chat, mock payment engine (M3/M3.1 hardened),
+> mock Yandex dispatch/tracking, Expo app v0 with local-first SQLite reads. **In progress:
+> M5 — staging deployment + self-serve SaaS onboarding** (see the M5 section below; owner
+> decision 2026-07-11 pulled self-serve onboarding forward from the post-MVP backlog).
+
 ---
 
 ## Guiding principles
@@ -20,6 +27,9 @@
    then owner sign-off) — no exceptions.
 5. **Single pilot merchant before scale.** Multi-tenancy is designed in from the schema level
    but polish (billing, self-serve onboarding) waits until the pilot proves the loop.
+   *Amended 2026-07-11 (owner):* self-serve **onboarding** (registration + connect-your-own
+   Telegram) moves forward into M5 to enable multi-seller testing on staging; **billing**
+   remains deferred post-MVP.
 
 ---
 
@@ -29,24 +39,26 @@
 
 ### Engineering deliverables
 
-- [ ] Monorepo scaffold (Bun workspaces): `apps/api`, `apps/mobile`, `packages/db`,
-      `packages/shared` (see [ARCHITECTURE.md](./ARCHITECTURE.md)).
-- [ ] `CLAUDE.md` / agent instruction files: coding standards, commit conventions,
-      test requirements, "definition of done" per task type.
-- [ ] Local dev environment: `docker-compose` with PostgreSQL 16 + Redis; seed scripts.
-- [ ] CI pipeline (GitHub Actions): typecheck, lint (Biome), unit tests, Drizzle migration
-      check on every PR. **Agents may not merge a red pipeline.**
-- [ ] Drizzle schema v0 for core entities (see [DATA-MODEL.md](./DATA-MODEL.md)) + first migration.
+- [x] Monorepo scaffold (Bun workspaces): `apps/api`, `apps/mobile`, `packages/db`,
+      `packages/shared` (see [ARCHITECTURE.md](./ARCHITECTURE.md)). *(M0)*
+- [x] `CLAUDE.md` / agent instruction files: coding standards, commit conventions,
+      test requirements, "definition of done" per task type. *(M0)*
+- [x] Local dev environment: `docker-compose` with PostgreSQL 16 + Redis (+ MinIO); seed
+      scripts. *(M0)*
+- [x] CI pipeline (GitHub Actions): typecheck, lint (Biome), unit tests, Drizzle migration
+      check on every PR. **Agents may not merge a red pipeline.** *(M0)*
+- [x] Drizzle schema v0 for core entities (see [DATA-MODEL.md](./DATA-MODEL.md)) + first migration. *(M0)*
 - [ ] Staging environment: single VPS (or Railway/Fly.io) with HTTPS — required early because
-      Telegram webhooks need a public TLS endpoint.
-- [ ] Secrets management convention (`.env` schema validated with a config parser at boot).
+      Telegram webhooks need a public TLS endpoint. → **being closed by M5 workstream A**
+      (Hetzner CX33 + Caddy + deploy-on-push; see ADR-007).
+- [x] Secrets management convention (`.env` schema validated with a config parser at boot). *(M0)*
 
 ### Agent-ops deliverables
 
-- [ ] Orchestrator prompt/charter written and versioned in-repo (`agents/` directory).
-- [ ] Subagent role definitions (Architect, Lead Engineer, Implementers, QA, Reviewer).
+- [x] Orchestrator prompt/charter written and versioned in-repo (`agents/` directory). *(M0)*
+- [x] Subagent role definitions (Architect, Lead Engineer, Implementers, QA, Reviewer). *(M0)*
 - [ ] Task tracking convention (GitHub Issues + labels per phase; every agent task maps to an issue).
-- [ ] ADR process live: first ADRs recorded in [DECISIONS.md](./DECISIONS.md).
+- [x] ADR process live: first ADRs recorded in [DECISIONS.md](./DECISIONS.md). *(M0)*
 
 ### Business track (parallel, owner-driven)
 
@@ -67,19 +79,23 @@ from the app reach the customer.
 
 ### Scope
 
-- [ ] Telegram integration service: webhook receiver (Fastify route, <50ms ack, work queued
-      to Redis), outbound send via Bot API.
+- [x] Telegram integration service: webhook receiver (Fastify route, <50ms ack, work queued
+      to Redis), outbound send via Bot API. *(M1 — against the local telegram-mock; verified
+      once against real Telegram during M4.1 testing)*
 - [ ] **Channel decision implemented** (see ADR-003 in DECISIONS.md): Telegram **Business
       connected-bot** mode so customers chat with the seller's normal account, or a dedicated
-      shop bot — pilot merchant's preference decides the default.
-- [ ] Conversation + Customer Profile domain: auto-create customer on first message; bind
-      phone number when shared (Telegram contact share request flow).
-- [ ] Message persistence (PostgreSQL) + active-session cache (Redis).
-- [ ] Expo app v0: auth (single merchant login), conversation list, chat thread view,
-      send reply, push notifications on new message (Expo Notifications).
-- [ ] Local-first layer v0: SQLite (expo-sqlite) cache of conversations/messages with a
-      simple pull-sync; app opens instantly offline with last-known state.
-- [ ] Realtime channel: WebSocket (or SSE) from API to app for new-message events.
+      shop bot — pilot merchant's preference decides the default. → **both modes ship
+      self-serve in M5** (ingest parses both shapes since M1; connect flows are M5 scope).
+- [x] Conversation + Customer Profile domain: auto-create customer on first message; bind
+      phone number when shared (Telegram contact share request flow). *(M1)*
+- [x] Message persistence (PostgreSQL) + active-session cache (Redis). *(M1)*
+- [x] Expo app v0: auth (single merchant login), conversation list, chat thread view,
+      send reply. *(M1)* — **push notifications on new message (Expo Notifications) still
+      open** (needs EAS setup; parked until staging exists).
+- [x] Local-first layer v0: SQLite (expo-sqlite) cache of conversations/messages with a
+      simple pull-sync; app opens instantly offline with last-known state. *(M1)*
+- [x] Realtime channel: WebSocket (or SSE) from API to app for new-message events. *(M1 —
+      WebSocket gateway)*
 
 ### Explicitly out of scope
 
@@ -96,17 +112,19 @@ phone within seconds → seller replies from SavdoOS → customer receives it.
 
 ### Scope
 
-- [ ] Product catalog: products, variants (size/color), photos (object storage — S3-compatible,
-      e.g. Cloudflare R2), price in UZS, quantity on hand.
-- [ ] Stock ledger: every quantity change is an append-only `stock_movements` row
-      (received / reserved / released / sold / adjusted) — no naked quantity updates.
-- [ ] Order lifecycle: `draft → awaiting_payment → paid → dispatched → delivered / cancelled`.
-- [ ] **Draft order from chat:** in a conversation, seller taps "New order", picks SKUs;
-      items become _reserved_ with a TTL (auto-release if unpaid after N hours).
-- [ ] Customer profile enrichment: delivery address capture (text + Telegram location pin →
-      lat/long), lifetime order value rollup.
-- [ ] Inventory UI in Expo app: product list, quick add with photo, variant editor,
-      low-stock indicators; offline-capable reads.
+- [x] Product catalog: products, variants (size/color), photos (object storage —
+      S3-compatible; MinIO locally), price in UZS, quantity on hand. *(M2)*
+- [x] Stock ledger: every quantity change is an append-only `stock_movements` row
+      (received / reserved / released / sold / adjusted) — no naked quantity updates. *(M2)*
+- [x] Order lifecycle: `draft → awaiting_payment → paid → dispatched → delivered / cancelled`.
+      *(M2, manual seller-driven transitions added in M2.5)*
+- [x] **Draft order from chat:** in a conversation, seller taps "New order", picks SKUs;
+      items become _reserved_ with a TTL (auto-release if unpaid after N hours). *(M2)*
+- [x] Customer profile enrichment: delivery address capture (text + Telegram location pin →
+      lat/long), lifetime order value rollup. *(M2)*
+- [x] Inventory UI in Expo app: product list, quick add with photo, variant editor;
+      offline-capable reads. *(M2 — low-stock indicators still open; product edit/delete
+      still open, noted for a later milestone)*
 
 **Exit criteria (demo):** Seller creates a product with photo and variants, opens a customer
 chat, assembles a 2-item draft order; stock shows reserved quantities; cancelling releases them.
@@ -121,19 +139,21 @@ from the business track — if it slips, Phase 4 work starts in parallel.**
 
 ### Scope
 
-- [ ] Payment provider adapter interface (`PaymentProvider`): create invoice, verify webhook,
-      query status — so Payme/Click/aggregator are swappable implementations.
+- [x] Payment provider adapter interface (`PaymentProvider`): create invoice, verify webhook,
+      query status — so Payme/Click/aggregator are swappable implementations. *(M3)*
 - [ ] First provider implementation (whichever contract lands first; aggregator preferred —
-      one contract covers both Payme and Click rails).
-- [ ] Invoice generation from a draft order: one tap (or `/invoice` quick command in the
-      chat composer) → billing URL posted into the Telegram chat as a button.
-- [ ] Payment webhook processing: **idempotent** (dedupe by provider transaction ID),
-      signature-verified, amounts stored in **tiyin (integer)** — never floats.
-- [ ] On confirmation: order → `paid`, reservation → sale, seller push notification,
-      automatic "payment received" message to the customer.
-- [ ] Reconciliation view: list of invoices vs. provider status, manual re-check button.
-- [ ] Edge cases specified and tested: partial payment (reject), double webhook, payment
-      after reservation expiry, refund flow (manual v1).
+      one contract covers both Payme and Click rails). → **MockPay adapter shipped (M3) as
+      the stand-in; the real provider still gates on the business-track contract.**
+- [x] Invoice generation from a draft order: one tap (or `/invoice` quick command in the
+      chat composer) → billing URL posted into the Telegram chat as a button. *(M3)*
+- [x] Payment webhook processing: **idempotent** (dedupe by provider transaction ID),
+      signature-verified, amounts stored in **tiyin (integer)** — never floats. *(M3,
+      hardened in M3.1: atomic consumer, invoice uniqueness, prod gating)*
+- [x] On confirmation: order → `paid`, reservation → sale, automatic "payment received"
+      message to the customer. *(M3 — seller push notification waits on Expo Notifications)*
+- [x] Reconciliation view: list of invoices vs. provider status, manual re-check button. *(M3)*
+- [x] Edge cases specified and tested: partial payment (reject), double webhook, payment
+      after reservation expiry, refund flow (manual v1). *(M3.1 adversarial suite)*
 
 **Quality gate:** Payment module requires an Architect-agent design doc _before_
 implementation and a dedicated adversarial review pass (see AI-AGENT-SDLC §quality-gates).
@@ -150,19 +170,65 @@ link in chat → customer pays → app notification → order marked paid → st
 ### Scope
 
 - [ ] Yandex Delivery (claims API) client: price estimate ("check-price"), create claim,
-      accept, track, cancel.
-- [ ] Dispatch flow: on `paid`, app shows a dispatch card — courier fee quote from Yandex
+      accept, track, cancel. → **`CourierProvider` adapter + MockYandex shipped (M4); the
+      real client gates on the Yandex corporate account (business track). Per-merchant
+      Yandex credentials: deferred, see M5 notes.**
+- [x] Dispatch flow: on `paid`, app shows a dispatch card — courier fee quote
       using customer geo + merchant warehouse address; seller confirms with one tap
-      (**auto-dispatch without confirmation is a later opt-in**, ADR required).
-- [ ] Claim status webhook/polling → order status updates (`dispatched`, courier assigned,
-      delivered) reflected in app + timeline.
-- [ ] Tracking link automatically sent to the customer via Telegram.
-- [ ] Failure handling: no couriers available, claim cancelled by Yandex, address
-      unresolvable → seller notified with retry/manual fallback.
-- [ ] Merchant settings: warehouse address(es) with geo, default package dimensions.
+      (**auto-dispatch without confirmation is a later opt-in**, ADR required). *(M4 —
+      against MockYandex)*
+- [x] Claim status polling → order status updates (`dispatched`, courier assigned,
+      delivered) reflected in app + timeline. *(M4)*
+- [x] Tracking link automatically sent to the customer via Telegram. *(M4)*
+- [x] Failure handling: no couriers available, claim cancelled, address unresolvable →
+      seller notified with retry/manual fallback. *(M4)*
+- [x] Merchant settings: warehouse address(es) with geo. *(M4 — default package dimensions
+      still open)*
 
 **Exit criteria (demo):** Paid order → tap "Dispatch" → real Yandex courier quote → (sandbox
 or one real delivery in Tashkent) → tracking URL lands in the customer's chat.
+
+---
+
+## M5 — Staging Deployment + Self-Serve SaaS Onboarding (current — added 2026-07-11)
+
+**Goal:** SavdoOS becomes a self-serve multi-seller platform on a public staging server:
+a seller registers in the app, connects their own Telegram bot **or** their Telegram
+Business account, fills their catalog, and starts selling — no manual seeding. Pulled
+forward from the post-MVP backlog by owner decision (2026-07-11); **subscription billing
+stays deferred**. Design record: ADR-007.
+
+### Workstream A — Staging infrastructure (closes the Phase 0 leftover)
+
+- [ ] `apps/api/Dockerfile` (Bun 1.3.14 image) + `infra/compose.staging.yml`
+      (api+workers single container, Postgres, Redis, MinIO, Caddy; one-shot migrate service).
+- [ ] Caddy TLS at `savdo.sjalolov.dev`; product photos proxied at `/media/*`.
+- [ ] Deploy-on-push: GitHub Actions → GHCR image → SSH → compose pull/migrate/up. ⚠ includes
+      a small payments-routes diff (`MOCKPAY_ENABLED` flag) — owner review.
+- [ ] `infra/README.md` runbook: Hetzner CX33 bootstrap, ufw, server `.env`, Spaceship DNS.
+
+### Workstream B — Self-serve onboarding
+
+- [ ] Credential encryption at rest (AES-256-GCM, `ENCRYPTION_KEY` env) — also closes the
+      Phase 6 item "per-merchant bot tokens/credentials encrypted at rest".
+- [ ] ⚠ Self-serve registration: `POST /auth/register` (phone+password+shop name, no OTP
+      yet — OTP seam documented), global phone uniqueness, rate limiting; RegisterScreen
+      in the app.
+- [ ] ⚠ Own-bot connect (Mode A): paste BotFather token → validated via `getMe` → encrypted
+      → per-channel webhook secret → `setWebhook`. Channel list/disconnect API + UI.
+- [ ] ⚠ Telegram Business connect (Mode B): platform bot + pairing flow (deep-link code →
+      `/start` → `business_connection` update → channel bound to merchant); business
+      message routing + outbound via `business_connection_id`.
+- [ ] Simulator upgrades so both connect flows are fully testable locally.
+
+**Out of scope (deferred):** subscription billing; per-merchant Yandex delivery credentials
+(schema already accommodates them via `channels.credentials_encrypted`-style blobs); SMS OTP
+(needs an SMS-gateway contract — business track); product edit/delete.
+
+**Exit criteria (demo):** On a fresh phone, register a brand-new seller against
+`https://savdo.sjalolov.dev`, connect a real BotFather bot, receive a real customer message,
+reply from the app, and complete a mock-paid order — zero owner involvement. Business-mode
+pairing verified with a Premium account.
 
 ---
 
@@ -221,22 +287,24 @@ manual work.
 - Auto-replies / AI sales assistant inside chats (answering price/availability from catalog).
 - Analytics: revenue dashboards, best-sellers, customer cohorts, restock suggestions.
 - Team seats: multiple operators per merchant with assignment and permissions.
-- Self-serve merchant onboarding + subscription billing (likely via Payme/Click recurring).
+- Subscription billing (likely via Payme/Click recurring). *Self-serve merchant onboarding
+  moved into M5 (2026-07-11); billing stays here.*
 - Uzbek/Russian full localization of the seller app (pilot decides the default language).
 
 ---
 
 ## Timeline summary
 
-| Phase | Focus                     | Weeks (est.) | Hard external dependency            |
-| ----- | ------------------------- | ------------ | ----------------------------------- |
-| 0     | Foundations & agent ops   | 1–2          | —                                   |
-| 1     | Telegram walking skeleton | 2–5          | Public HTTPS endpoint               |
-| 2     | Inventory & orders        | 5–8          | —                                   |
-| 3     | Payments                  | 8–11         | **Payme/Click/aggregator contract** |
-| 4     | Yandex Delivery           | 11–14        | **Yandex corporate account**        |
-| 5     | Instagram unified inbox   | 14–18        | **Meta App Review**                 |
-| 6     | Pilot & hardening         | 18–24        | Pilot merchant commitment           |
+| Phase | Focus                       | Status (2026-07-11)                       | Hard external dependency            |
+| ----- | --------------------------- | ----------------------------------------- | ----------------------------------- |
+| 0     | Foundations & agent ops     | ✅ done (M0) — staging closes in M5        | —                                   |
+| 1     | Telegram walking skeleton   | ✅ done (M1) — push notifications open     | Public HTTPS endpoint               |
+| 2     | Inventory & orders          | ✅ done (M2/M2.5)                          | —                                   |
+| 3     | Payments                    | ✅ mock done (M3/M3.1) — real provider gated | **Payme/Click/aggregator contract** |
+| 4     | Yandex Delivery             | ✅ mock done (M4) — real client gated      | **Yandex corporate account**        |
+| M5    | Staging + self-serve onboarding | 🔨 in progress                         | Domain DNS (owner)                  |
+| 5     | Instagram unified inbox     | not started                               | **Meta App Review**                 |
+| 6     | Pilot & hardening           | not started                               | Pilot merchant commitment           |
 
 **Risk register (top 5)**
 

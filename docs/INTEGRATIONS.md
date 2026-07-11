@@ -17,13 +17,41 @@ Architect agent must verify against **current official docs before implementatio
 
 **Recommendation:** build ingest to handle both update shapes from day one (same pipeline),
 pilot with Mode B if the pilot merchant has Premium, fall back to Mode A otherwise.
+*(Superseded 2026-07-11 by the M5 self-serve pivot: **both modes ship as self-serve connect
+flows** — ADR-003 accepted, design in ADR-007. Flows below.)*
+
+**Mode A self-serve connect (own bot):** seller creates a bot via BotFather, pastes the
+token in SavdoOS Settings → validated with `getMe` (bot id becomes the channel
+`external_id`) → token encrypted at rest (AES-256-GCM) → per-channel random
+`secret_token` → `setWebhook` to `PUBLIC_API_URL/webhooks/telegram/<bot_id>`.
+Duplicate bot (already connected to another merchant) → rejected. Disconnect calls
+`deleteWebhook` and marks the channel `disconnected` (row kept — conversations reference it).
+
+**Mode B self-serve connect (Telegram Business, platform bot):** SavdoOS runs ONE platform
+bot (BotFather → Business Mode enabled). Pairing state machine
+(`pending → started → connected`, 30-min expiry):
+1. Seller taps "Telegram Business ulash" in the app → API issues a pairing code + deep link
+   `t.me/<platformBot>?start=<code>`.
+2. Seller taps the link; the platform bot receives `/start <code>` → pairing `started`,
+   seller's Telegram user id recorded; bot replies with connection instructions
+   (Telegram → Settings → Telegram Business → Chatbots → add the bot).
+3. Seller connects the bot in their Business settings → a `business_connection` update
+   arrives (matched by user id) → a `telegram_business` channel is created with
+   `external_id = business_connection_id` → pairing `connected`; the app (polling) shows
+   success. `is_enabled: false` later → channel `disconnected`.
+Inbound `business_message` updates route to the merchant by `business_connection_id`;
+outbound replies send with the **platform** token + `business_connection_id` parameter.
 
 Key technical points:
-- Webhook endpoint must be HTTPS with valid cert; use `secret_token` header verification.
+- Webhook endpoint must be HTTPS with valid cert; `secret_token` header verification is
+  **per channel** (`channels.webhook_secret`, constant-time compare; global env secret only
+  as legacy/mock fallback).
 - Idempotency via `update_id` + `message_id`.
 - Contact capture: request phone via `KeyboardButton(request_contact)`; location pins arrive
   as `message.location` → store lat/lng directly on customer address.
 - Rate limits: ~30 msg/sec global per bot, 1 msg/sec per chat — queue outbound sends.
+  Note Mode B: all business traffic shares the ONE platform bot's global limit — fine for
+  staging; revisit before scale (per-merchant sends are per-chat anyway).
 
 ## 2. Payments (Phase 3)
 

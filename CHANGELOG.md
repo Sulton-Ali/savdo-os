@@ -5,6 +5,23 @@ and require owner review.
 
 ## Unreleased
 
+### M5 — docs: SaaS pivot recorded, roadmap progress marked (2026-07-11)
+- Owner decision: pull **self-serve merchant onboarding** forward from the post-MVP backlog
+  into a new milestone **M5** (staging deployment + registration + connect-your-own
+  Telegram bot / Telegram Business account). Billing and per-merchant Yandex credentials
+  stay deferred.
+- ROADMAP.md: current-status header added; Phase 0–4 items checked off per what actually
+  shipped through M4.1 (with honest gaps noted: Expo push notifications, low-stock
+  indicators, product edit/delete, real payment/Yandex providers still gated on contracts);
+  new M5 section; timeline table now shows status.
+- DECISIONS.md: ADR-003 **accepted** (both Telegram modes ship self-serve); new **ADR-007**
+  — staging topology (Hetzner VPS + compose + Caddy + GHCR deploy-on-push), per-channel
+  webhook secrets, credential encryption at rest, platform-bot Business pairing design.
+- INTEGRATIONS.md §1: both self-serve connect flows documented incl. the pairing state
+  machine and the platform-bot rate-limit caveat.
+- `.env.example`: `ENCRYPTION_KEY`, `PLATFORM_TELEGRAM_BOT_TOKEN`,
+  `PLATFORM_TELEGRAM_WEBHOOK_SECRET`, `MOCKPAY_ENABLED` documented.
+
 ### Mobile — keyboard no longer covers inputs (2026-07-09)
 - On Android 16 (edge-to-edge enforced) the soft keyboard overlaid the chat composer
   and every other text input; the old RN `KeyboardAvoidingView` was a no-op on Android
