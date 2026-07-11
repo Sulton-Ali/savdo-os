@@ -16,10 +16,21 @@ const envSchema = z.object({
   TELEGRAM_API_BASE: z.string().url().default("http://localhost:3010"),
   TELEGRAM_WEBHOOK_SECRET: z.string().min(8).default("local-dev-telegram-secret"),
   MOCKPAY_SIGNING_SECRET: z.string().min(8).default("local-dev-mockpay-secret"),
+  // Explicit MockPay gate: staging runs NODE_ENV=production but still needs mock payments
+  // until a real provider ships. Unset → preserves the old NODE_ENV !== "production" rule.
+  MOCKPAY_ENABLED: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
   PUBLIC_API_URL: z.string().url().default("http://localhost:3100"),
 });
 
 export type Config = z.infer<typeof envSchema>;
+
+/** MockPay gate: explicit MOCKPAY_ENABLED wins; otherwise disabled only in production. */
+export function isMockPayEnabled(config: Config): boolean {
+  return config.MOCKPAY_ENABLED ?? config.NODE_ENV !== "production";
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = envSchema.safeParse(env);

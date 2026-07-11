@@ -1,0 +1,16 @@
+# SavdoOS staging — Caddy terminates TLS (automatic Let's Encrypt; .dev is
+# HSTS-preloaded so HTTPS is mandatory anyway). The DNS A record for
+# savdo.sjalolov.dev must resolve to this server BEFORE first start, or the
+# ACME challenge fails (see infra/README.md).
+
+savdo.sjalolov.dev {
+	# Product photos: public-read MinIO bucket proxied under /media/* so the
+	# mobile app loads S3_PUBLIC_URL=https://savdo.sjalolov.dev/media/<key>
+	# over the same hostname/cert.
+	handle_path /media/* {
+		rewrite * /savdoos-media{path}
+		reverse_proxy minio:9000
+	}
+
+	reverse_proxy api:3100
+}

@@ -5,6 +5,23 @@ and require owner review.
 
 ## Unreleased
 
+### M5 — staging infra: Dockerfile, compose, Caddy, MockPay flag (2026-07-11) ⚠ payments gate
+- `apps/api/Dockerfile` (oven/bun:1.3.14, repo-root context, two-stage with bun isolated
+  store carried whole — root `node_modules` alone breaks workspace resolution) +
+  `.dockerignore`. Image verified: builds and resolves modules in-container.
+- `infra/compose.staging.yml`: api (serves HTTP + BullMQ workers in one process),
+  postgres/redis/minio(+init), Caddy as the only public service (80/443); one-shot
+  `migrate` and `seed` services under the `ops` profile so deploys run migrations
+  explicitly and a failure halts the deploy. `docker compose config` validated.
+- `infra/Caddyfile`: TLS for `savdo.sjalolov.dev`; MinIO media proxied at `/media/*`
+  (`S3_PUBLIC_URL=https://savdo.sjalolov.dev/media`).
+- ⚠ **MockPay gate now explicit.** New optional `MOCKPAY_ENABLED` env
+  (`isMockPayEnabled()` in `config.ts`); unset preserves the old
+  `NODE_ENV !== "production"` rule; staging runs `NODE_ENV=production` +
+  `MOCKPAY_ENABLED=true` until a real provider ships. Tests in
+  `apps/api/test/config.test.ts` (4 cases). Protected-path diff: 2 lines in
+  `payments/routes.ts` — owner review.
+
 ### M5 — docs: SaaS pivot recorded, roadmap progress marked (2026-07-11)
 - Owner decision: pull **self-serve merchant onboarding** forward from the post-MVP backlog
   into a new milestone **M5** (staging deployment + registration + connect-your-own

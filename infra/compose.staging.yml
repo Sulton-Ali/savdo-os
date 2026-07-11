@@ -1,0 +1,133 @@
+# SavdoOS staging stack — single Hetzner VPS. See infra/README.md for the runbook
+# and ADR-007 for the topology decision. Deployed by .github/workflows/deploy.yml:
+# the workflow copies this file + Caddyfile to /opt/savdoos and runs
+#   IMAGE_TAG=<sha> docker compose -f compose.staging.yml pull api
+#   docker compose -f compose.staging.yml run --rm migrate
+#   docker compose -f compose.staging.yml up -d
+# The server-side .env (same directory) is owner-managed and never in the repo.
+
+name: savdoos-staging
+
+services:
+  api:
+    image: ghcr.io/sulton-ali/savdo-os-api:${IMAGE_TAG:-latest}
+    env_file: .env
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      # the bun image has no curl/wget
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "const r = await fetch('http://localhost:3100/health'); process.exit(r.ok ? 0 : 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # One-shot: applies drizzle migrations. Not started by `up` (ops profile);
+  # the deploy workflow runs it explicitly before restarting the api so a failed
+  # migration halts the deploy instead of crash-looping the api container.
+  migrate:
+    image: ghcr.io/sulton-ali/savdo-os-api:${IMAGE_TAG:-latest}
+    env_file: .env
+    command: ["bun", "packages/db/src/migrate.ts"]
+    profiles: ["ops"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-shot: demo-merchant seed (idempotent). Owner-invoked only:
+  #   docker compose -f compose.staging.yml run --rm seed
+  seed:
+    image: ghcr.io/sulton-ali/savdo-os-api:${IMAGE_TAG:-latest}
+    env_file: .env
+    command: ["bun", "packages/db/src/seed.ts"]
+    profiles: ["ops"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: savdo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/savdoos/.env}
+      POSTGRES_DB: savdoos
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U savdo -d savdoos"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?set in /opt/savdoos/.env}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?set in /opt/savdoos/.env}
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "mc alias set local http://minio:9000 $$S3_ACCESS_KEY $$S3_SECRET_KEY &&
+             mc mb -p local/savdoos-media &&
+             mc anonymous set download local/savdoos-media"
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set in /opt/savdoos/.env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set in /opt/savdoos/.env}
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    # the only service with public ports — DB/Redis/MinIO stay on the internal network
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  caddy_data:
+  caddy_config:

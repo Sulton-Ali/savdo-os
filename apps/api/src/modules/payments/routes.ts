@@ -3,6 +3,7 @@ import { toTiyin } from "@savdo/shared";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { isMockPayEnabled } from "../../config";
 import type { AppCtx } from "../../context";
 import type { PaymentWebhook } from "../../integrations/payments";
 import { NotFoundError } from "../inbox/service";
@@ -18,9 +19,10 @@ const idParam = z.object({ id: z.string().uuid() });
 
 export function registerPaymentRoutes(app: FastifyInstance, ctx: AppCtx): void {
   // MockPay is the only implemented provider; its endpoints (and therefore online
-  // invoicing as a whole) must never be reachable in production — the mock checkout
+  // invoicing as a whole) must never be reachable in real production — the mock checkout
   // is unauthenticated by design. Manual mark-paid mode is unaffected by this gate.
-  const mockPayEnabled = ctx.config.NODE_ENV !== "production";
+  // MOCKPAY_ENABLED overrides explicitly (staging: NODE_ENV=production + mock payments).
+  const mockPayEnabled = isMockPayEnabled(ctx.config);
 
   // ── seller-facing ────────────────────────────────────────────────────────────
   app.post("/orders/:id/invoice", { preHandler: [app.authenticate] }, async (req, reply) => {
