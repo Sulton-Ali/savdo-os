@@ -1,4 +1,5 @@
 import { newId } from "@savdo/shared";
+import { sql } from "drizzle-orm";
 import {
   bigint,
   index,
@@ -49,10 +50,18 @@ export const productVariants = pgTable(
     // the ledger is the truth, these columns are the fast read (DATA-MODEL.md)
     quantityOnHand: integer("quantity_on_hand").notNull().default(0),
     quantityReserved: integer("quantity_reserved").notNull().default(0),
+    status: text("status", { enum: ["active", "archived"] })
+      .notNull()
+      .default("active"),
+    // quantity_on_hand at or below this flags "low stock"; 0 disables the flag
+    lowStockThreshold: integer("low_stock_threshold").notNull().default(2),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("product_variants_merchant_sku_uq").on(t.merchantId, t.sku),
+    // partial: archived variants free their SKU for reuse
+    uniqueIndex("product_variants_merchant_sku_uq")
+      .on(t.merchantId, t.sku)
+      .where(sql`${t.status} = 'active'`),
     index("product_variants_product_idx").on(t.productId),
   ],
 );
